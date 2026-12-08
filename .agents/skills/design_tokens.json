@@ -1,0 +1,30 @@
+{
+  "name": {
+    "$type": "string",
+    "$value": "Solarized Mono"
+  },
+  "colors": {
+    "base03": { "$type": "color", "$value": "#002b36" },
+    "base02": { "$type": "color", "$value": "#073642" },
+    "base01": { "$type": "color", "$value": "#586e75" },
+    "base00": { "$type": "color", "$value": "#657b83" },
+    "base0": { "$type": "color", "$value": "#839496" },
+    "base1": { "$type": "color", "$value": "#93a1a1" },
+    "base2": { "$type": "color", "$value": "#eee8d5" },
+    "base3": { "$type": "color", "$value": "#fdf6e3" },
+    "yellow": { "$type": "color", "$value": "#b58900" },
+    "orange": { "$type": "color", "$value": "#cb4b16" },
+    "red": { "$type": "color", "$value": "#dc322f" },
+    "magenta": { "$type": "color", "$value": "#d33682" },
+    "violet": { "$type": "color", "$value": "#6c71c4" },
+    "blue": { "$type": "color", "$value": "#268bd2" },
+    "cyan": { "$type": "color", "$value": "#2aa198" },
+    "green": { "$type": "color", "$value": "#859900" }
+  },
+  "typography": {
+    "fontFamily": {
+      "$type": "fontFamily",
+      "$value": "'Courier Prime', 'Courier New', Courier, monospace"
+    }
+  }
+}

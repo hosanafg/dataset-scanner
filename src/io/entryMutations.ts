@@ -1,0 +1,394 @@
+import { resolveClassName } from './classMetadata';
+import { moveDatasetEntryBetweenClasses } from './classMover';
+import type {
+  AuditReport,
+  ClassBalanceStat,
+  ConflictKind,
+  DatasetEntry,
+  EntryAuditRecord,
+  FileRef,
+  ScannedDataset,
+} from '../types/dataset';
+import {
+  ensureWasmReady,
+  parseYoloLabel,
+  rewriteYoloClassId,
+  type YoloLabelSummary,
+} from '../wasm/bridge';
+
+async function readFileFromRef(ref: FileRef): Promise<File> {
+  return ref.kind === 'handle' ? ref.handle.getFile() : ref.file;
+}
+
+async function removeFileAtRelativePath(
+  rootHandle: FileSystemDirectoryHandle,
+  relativePath: string
+): Promise<void> {
+  const parts = relativePath.split('/').filter(Boolean);
+  if (parts.length < 2) return;
+  const filename = parts[parts.length - 1];
+  let curr = rootHandle;
+  for (let i = 0; i < parts.length - 1; i++) {
+    curr = await curr.getDirectoryHandle(parts[i], { create: false });
+  }
+  await curr.removeEntry(filename);
+}
+
+async function ensureSubdir(
+  parent: FileSystemDirectoryHandle,
+  segments: string[]
+): Promise<FileSystemDirectoryHandle> {
+  let curr = parent;
+  for (const seg of segments) {
+    if (!seg) continue;
+    curr = await curr.getDirectoryHandle(seg, { create: true });
+  }
+  return curr;
+}
+
+function resolvePrimaryClassId(summary: YoloLabelSummary | null): number {
+  if (!summary || summary.class_counts.length === 0) return -1;
+  let bestId = summary.class_counts[0][0];
+  let bestCount = summary.class_counts[0][1];
+  for (let i = 1; i < summary.class_counts.length; i++) {
+    const [cid, count] = summary.class_counts[i];
+    if (count > bestCount || (count === bestCount && cid < bestId)) {
+      bestId = cid;
+      bestCount = count;
+    }
+  }
+  return bestId;
+}
+
+export interface EditEntryClassOptions {
+  dataset: ScannedDataset;
+  entry: DatasetEntry;
+  newClassId: number;
+  /** Usado apenas quando `dataset.layout === 'class-folders'`. */
+  targetClassFolder: string | null;
+  rewriteLabelId: boolean;
+  createEmptyLabelIfOrphan: boolean;
+}
+
+export interface EditEntryClassResult {
+  updatedEntry: DatasetEntry;
+  updatedLabelSummary: YoloLabelSummary | null;
+  persistedToDisk: boolean;
+}
+
+/**
+ * Edita a classe de uma imagem:
+ * - Em layout `class-folders`: move imagem + `.txt` entre pastas de classes e atualiza o ID no `.txt`.
+ * - Em layout `flat`: atualiza diretamente o ID da classe no arquivo `.txt` correspondente em `labels/`.
+ */
+export async function editEntryClass(
+  options: EditEntryClassOptions
+): Promise<EditEntryClassResult> {
+  const {
+    dataset,
+    entry,
+    newClassId,
+    targetClassFolder,
+    rewriteLabelId,
+    createEmptyLabelIfOrphan,
+  } = options;
+
+  await ensureWasmReady();
+
+  if (
+    dataset.layout === 'class-folders' &&
+    targetClassFolder &&
+    targetClassFolder !== entry.classFolder
+  ) {
+    const moved = await moveDatasetEntryBetweenClasses({
+      dataset,
+      entry,
+      targetClassFolder,
+      rewriteClassId: rewriteLabelId ? newClassId : null,
+      createEmptyLabelIfOrphan,
+    });
+    const summary =
+      moved.updatedLabelText !== null ? parseYoloLabel(moved.updatedLabelText) : null;
+    return {
+      updatedEntry: moved.updatedEntry,
+      updatedLabelSummary: summary,
+      persistedToDisk: moved.persistedToDisk,
+    };
+  }
+
+  // Layout plano (`images/` + `labels/`) ou atualização apenas do `.txt` na mesma pasta
+  let updatedText: string | null = null;
+  if (entry.labelRef) {
+    const labelFile = await readFileFromRef(entry.labelRef);
+    const originalText = await labelFile.text();
+    updatedText = rewriteLabelId
+      ? rewriteYoloClassId(originalText, newClassId)
+      : originalText;
+  } else if (createEmptyLabelIfOrphan) {
+    updatedText = '';
+  } else {
+    throw new Error(
+      'Esta imagem não possui arquivo .txt associado. Marque a opção para criar uma label ou verifique a pasta labels/.'
+    );
+  }
+
+  const labelFilename = entry.labelRef?.name ?? `${entry.stem}.txt`;
+  const innerDirSegments = entry.id.includes('/')
+    ? entry.id.slice(0, entry.id.lastIndexOf('/')).split('/').filter(Boolean)
+    : [];
+
+  let newLabelRef: FileRef = entry.labelRef as FileRef;
+  let persistedToDisk = false;
+
+  if (dataset.ioMode === 'fs-access' && dataset.rootHandle) {
+    if (entry.labelRef && entry.labelRef.kind === 'handle') {
+      const writable = await entry.labelRef.handle.createWritable();
+      await writable.write(updatedText);
+      await writable.close();
+      newLabelRef = entry.labelRef;
+    } else {
+      const labelsRoot = await dataset.rootHandle.getDirectoryHandle('labels', { create: true });
+      const targetDir = await ensureSubdir(labelsRoot, innerDirSegments);
+      const handle = await targetDir.getFileHandle(labelFilename, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(updatedText);
+      await writable.close();
+      newLabelRef = {
+        kind: 'handle',
+        handle,
+        name: labelFilename,
+        relativePath: ['labels', ...innerDirSegments, labelFilename].join('/'),
+      };
+    }
+    persistedToDisk = true;
+  } else {
+    const virtualFile = new File([updatedText], labelFilename, { type: 'text/plain' });
+    newLabelRef = {
+      kind: 'file',
+      file: virtualFile,
+      name: labelFilename,
+      relativePath:
+        entry.labelRef?.relativePath ?? ['labels', ...innerDirSegments, labelFilename].join('/'),
+      size: virtualFile.size,
+    };
+    persistedToDisk = false;
+  }
+
+  return {
+    updatedEntry: {
+      ...entry,
+      labelRef: newLabelRef,
+    },
+    updatedLabelSummary: parseYoloLabel(updatedText),
+    persistedToDisk,
+  };
+}
+
+export interface DeleteEntryResult {
+  deletedImageName: string | null;
+  deletedLabelName: string | null;
+  persistedToDisk: boolean;
+}
+
+/**
+ * Exclui a imagem e a label `.txt` correspondente de forma sincronizada.
+ */
+export async function deleteEntryAndLabel(
+  dataset: ScannedDataset,
+  entry: DatasetEntry
+): Promise<DeleteEntryResult> {
+  let persistedToDisk = false;
+
+  if (dataset.ioMode === 'fs-access' && dataset.rootHandle) {
+    if (entry.imageRef) {
+      await removeFileAtRelativePath(dataset.rootHandle, entry.imageRef.relativePath);
+    }
+    if (entry.labelRef) {
+      await removeFileAtRelativePath(dataset.rootHandle, entry.labelRef.relativePath);
+    }
+    persistedToDisk = true;
+  }
+
+  return {
+    deletedImageName: entry.imageRef?.name ?? null,
+    deletedLabelName: entry.labelRef?.name ?? null,
+    persistedToDisk,
+  };
+}
+
+/**
+ * Atualiza o `AuditReport` incrementalmente após editar classe ou excluir imagem+label,
+ * sem precisar reprocessar todas as 35k imagens do zero.
+ */
+export function recomputeAuditReport(
+  dataset: ScannedDataset,
+  prevReport: AuditReport,
+  mutation:
+    | { type: 'delete'; id: string }
+    | {
+        type: 'update';
+        oldId: string;
+        updatedEntry: DatasetEntry;
+        updatedLabelSummary: YoloLabelSummary | null;
+      }
+): AuditReport {
+  const nextRecordsById: Record<string, EntryAuditRecord> = { ...prevReport.recordsById };
+
+  let nextDuplicateGroups = prevReport.duplicateGroups.map((g) => ({
+    ...g,
+    member_ids: [...g.member_ids],
+  }));
+
+  if (mutation.type === 'delete') {
+    delete nextRecordsById[mutation.id];
+    nextDuplicateGroups = nextDuplicateGroups
+      .map((g) => {
+        const filtered = g.member_ids.filter((mid) => mid !== mutation.id);
+        return {
+          ...g,
+          representative_id: filtered[0] ?? g.representative_id,
+          member_ids: filtered,
+        };
+      })
+      .filter((g) => g.member_ids.length >= 2);
+  } else {
+    const prevRec = nextRecordsById[mutation.oldId];
+    delete nextRecordsById[mutation.oldId];
+
+    if (prevRec) {
+      const hasImage = mutation.updatedEntry.imageRef !== null;
+      const hasLabel = mutation.updatedEntry.labelRef !== null;
+      const summary = mutation.updatedLabelSummary;
+
+      const issues: ConflictKind[] = [];
+      if (hasImage && !prevRec.imageValid) issues.push('corrupted');
+      if (hasImage && !hasLabel) issues.push('orphan_image');
+      if (!hasImage && hasLabel) issues.push('orphan_label');
+      if (summary?.is_empty) issues.push('unlabeled');
+      if (summary?.is_multiclass) issues.push('multiclass');
+      if (summary && summary.malformed_lines > 0) issues.push('malformed_label');
+
+      nextRecordsById[mutation.updatedEntry.id] = {
+        ...prevRec,
+        id: mutation.updatedEntry.id,
+        stem: mutation.updatedEntry.stem,
+        classFolder: mutation.updatedEntry.classFolder,
+        hasImage,
+        hasLabel,
+        imageName: mutation.updatedEntry.imageRef?.name ?? null,
+        labelName: mutation.updatedEntry.labelRef?.name ?? null,
+        labelSummary: summary,
+        primaryClassId: resolvePrimaryClassId(summary),
+        issues,
+      };
+    }
+
+    if (mutation.oldId !== mutation.updatedEntry.id) {
+      nextDuplicateGroups = nextDuplicateGroups.map((g) => ({
+        ...g,
+        representative_id:
+          g.representative_id === mutation.oldId
+            ? mutation.updatedEntry.id
+            : g.representative_id,
+        member_ids: g.member_ids.map((mid) =>
+          mid === mutation.oldId ? mutation.updatedEntry.id : mid
+        ),
+      }));
+    }
+  }
+
+  // Re-aplica marcação de duplicadas
+  const duplicateIdSet = new Set<string>();
+  for (const group of nextDuplicateGroups) {
+    for (const memberId of group.member_ids) {
+      duplicateIdSet.add(memberId);
+    }
+  }
+
+  const corruptedIds: string[] = [];
+  const orphanImageIds: string[] = [];
+  const orphanLabelIds: string[] = [];
+  const unlabeledIds: string[] = [];
+  const multiclassIds: string[] = [];
+  const malformedLabelIds: string[] = [];
+
+  const imageCountByClass = new Map<number, number>();
+  const instanceCountByClass = new Map<number, number>();
+  let validPairedCount = 0;
+
+  for (const rec of Object.values(nextRecordsById)) {
+    const isDup = duplicateIdSet.has(rec.id);
+    const hasDupFlag = rec.issues.includes('duplicate');
+    if (isDup && !hasDupFlag) {
+      rec.issues = [...rec.issues, 'duplicate'];
+    } else if (!isDup && hasDupFlag) {
+      rec.issues = rec.issues.filter((i) => i !== 'duplicate');
+    }
+
+    if (rec.issues.includes('corrupted')) corruptedIds.push(rec.id);
+    if (rec.issues.includes('orphan_image')) orphanImageIds.push(rec.id);
+    if (rec.issues.includes('orphan_label')) orphanLabelIds.push(rec.id);
+    if (rec.issues.includes('unlabeled')) unlabeledIds.push(rec.id);
+    if (rec.issues.includes('multiclass')) multiclassIds.push(rec.id);
+    if (rec.issues.includes('malformed_label')) malformedLabelIds.push(rec.id);
+
+    if (rec.hasImage && rec.hasLabel && rec.imageValid) {
+      validPairedCount++;
+    }
+
+    if (rec.labelSummary && rec.labelSummary.class_counts.length > 0) {
+      for (const [cid, count] of rec.labelSummary.class_counts) {
+        imageCountByClass.set(cid, (imageCountByClass.get(cid) ?? 0) + 1);
+        instanceCountByClass.set(cid, (instanceCountByClass.get(cid) ?? 0) + count);
+      }
+    }
+  }
+
+  const allClassIds = Array.from(imageCountByClass.keys()).sort((a, b) => a - b);
+  const totalClassImages = allClassIds.reduce(
+    (acc, cid) => acc + (imageCountByClass.get(cid) ?? 0),
+    0
+  );
+  const counts = allClassIds.map((cid) => imageCountByClass.get(cid) ?? 0);
+  const maxCount = counts.length > 0 ? Math.max(...counts) : 0;
+  const minCount = counts.length > 0 ? Math.min(...counts) : 0;
+  const meanCount = counts.length > 0 ? totalClassImages / counts.length : 0;
+  const imbalanceRatio = minCount > 0 ? maxCount / minCount : maxCount > 0 ? Infinity : 1;
+  const hasSevereImbalance = counts.length >= 2 && imbalanceRatio >= 3;
+
+  const classStats: ClassBalanceStat[] = allClassIds.map((cid) => {
+    const imageCount = imageCountByClass.get(cid) ?? 0;
+    const instanceCount = instanceCountByClass.get(cid) ?? 0;
+    const sharePct =
+      totalClassImages > 0 ? Number(((imageCount / totalClassImages) * 100).toFixed(1)) : 0;
+    const isMinority =
+      counts.length >= 2 &&
+      (imageCount < meanCount * 0.5 || (maxCount >= 3 && imageCount <= maxCount / 3));
+    return {
+      classId: cid,
+      className: resolveClassName(cid, dataset.classNames),
+      imageCount,
+      instanceCount,
+      sharePct,
+      isMinority,
+    };
+  });
+
+  return {
+    ...prevReport,
+    totalEntries: Object.keys(nextRecordsById).length,
+    validPairedCount,
+    corruptedIds,
+    orphanImageIds,
+    orphanLabelIds,
+    unlabeledIds,
+    multiclassIds,
+    malformedLabelIds,
+    duplicateGroups: nextDuplicateGroups,
+    duplicateIds: Array.from(duplicateIdSet),
+    classStats,
+    hasSevereImbalance,
+    imbalanceRatio: Number.isFinite(imbalanceRatio) ? Number(imbalanceRatio.toFixed(2)) : 0,
+    recordsById: nextRecordsById,
+  };
+}

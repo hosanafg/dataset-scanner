@@ -1,0 +1,242 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Tema Claro — Mapeamento WCAG 2.x */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-alt: rgba(142, 202, 230, 0.22);
+  --fg: #023047;
+  --fg-strong: #023047;
+  --fg-muted: #18516d;
+  --divider: rgba(2, 48, 71, 0.14);
+
+  /* Glassmorphism para TODOS os botões e tooltips */
+  --glass-btn-bg: rgba(142, 202, 230, 0.24);
+  --glass-btn-hover: rgba(142, 202, 230, 0.42);
+  --glass-btn-border: rgba(2, 48, 71, 0.16);
+  --glass-cta-bg: rgba(255, 183, 3, 0.82);
+  --glass-cta-hover: rgba(251, 133, 0, 0.88);
+  --glass-alert-bg: rgba(251, 133, 0, 0.78);
+  --glass-tooltip-bg: rgba(255, 255, 255, 0.82);
+  --overlay-bg: rgba(2, 48, 71, 0.26);
+
+  /* Acentos WCAG no tema claro */
+  --accent-blue: #0b5d7a;
+  --accent-cyan: #0b5d7a;
+  --accent-green: #1e6036;
+  --accent-amber: #8a4b00;
+  --accent-orange: #9c4a00;
+  --accent-red: #a81c19;
+  --accent-violet: #3f4391;
+
+  --selection-bg: #ffb703;
+  --selection-fg: #011b29;
+}
+
+.dark {
+  /* Tema Escuro — Mapeamento WCAG 2.x */
+  --bg: #011b29;
+  --surface: #023047;
+  --surface-alt: rgba(142, 202, 230, 0.12);
+  --fg: #e8f4fa;
+  --fg-strong: #e8f4fa;
+  --fg-muted: #a9c4d2;
+  --divider: rgba(142, 202, 230, 0.18);
+
+  /* Glassmorphism para TODOS os botões e tooltips */
+  --glass-btn-bg: rgba(142, 202, 230, 0.14);
+  --glass-btn-hover: rgba(142, 202, 230, 0.28);
+  --glass-btn-border: rgba(142, 202, 230, 0.24);
+  --glass-cta-bg: rgba(255, 183, 3, 0.86);
+  --glass-cta-hover: rgba(251, 133, 0, 0.9);
+  --glass-alert-bg: rgba(251, 133, 0, 0.82);
+  --glass-tooltip-bg: rgba(2, 48, 71, 0.86);
+  --overlay-bg: rgba(1, 27, 41, 0.62);
+
+  --accent-blue: #8ecae6;
+  --accent-cyan: #8ecae6;
+  --accent-green: #9be0b0;
+  --accent-amber: #ffb703;
+  --accent-orange: #fb8500;
+  --accent-red: #ff8a85;
+  --accent-violet: #c2c8ff;
+
+  --selection-bg: #ffb703;
+  --selection-fg: #011b29;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    position: relative;
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    letter-spacing: 0.02em;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  /* Textura grainy aparente sobre a página */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.24;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 180px 180px;
+  }
+
+  .dark body::before {
+    opacity: 0.16;
+    mix-blend-mode: screen;
+  }
+
+  #root {
+    position: relative;
+    z-index: 3;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-fg);
+  }
+}
+
+@layer components {
+  .sol-section {
+    background: transparent;
+    border: none;
+    @apply py-10 transition-colors;
+  }
+
+  .glass-progress-track {
+    background-color: var(--glass-btn-bg);
+    border: 1px solid var(--glass-btn-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    @apply h-3 w-full overflow-hidden rounded-full;
+  }
+
+  .glass-progress-fill {
+    background-color: var(--glass-cta-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    @apply h-full rounded-full transition-all duration-150;
+  }
+
+  .sol-modal {
+    background-color: var(--surface);
+    @apply rounded-xl border-0 p-6 transition-colors;
+  }
+
+  .glass-tooltip {
+    background-color: var(--glass-tooltip-bg);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--glass-btn-border);
+    color: var(--fg-strong);
+    @apply rounded-xl p-3.5 text-sm;
+  }
+
+  .glass-overlay {
+    background-color: var(--overlay-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* TODOS os botões na estética Glassmorphism com affordance clara de clicabilidade */
+  .sol-btn-primary {
+    background-color: var(--glass-cta-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(2, 48, 71, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    color: #011b29;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .sol-btn-primary:hover:not(:disabled) {
+    background-color: var(--glass-cta-hover);
+  }
+
+  .sol-btn-ghost {
+    background-color: var(--glass-btn-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-btn-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    color: var(--fg-strong);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .sol-btn-ghost:hover:not(:disabled) {
+    background-color: var(--glass-btn-hover);
+  }
+
+  .sol-btn-danger {
+    background-color: var(--glass-alert-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(2, 48, 71, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    color: #011b29;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .glass-pill-btn {
+    background-color: var(--glass-btn-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-btn-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    color: var(--fg-strong);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    @apply inline-flex cursor-pointer items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
+  }
+
+  .glass-pill-btn:hover {
+    background-color: var(--glass-btn-hover);
+  }
+
+  .glass-pill-btn-active {
+    background-color: var(--glass-cta-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(2, 48, 71, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    color: #011b29;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    @apply inline-flex cursor-pointer items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
+  }
+
+  .sol-input {
+    background-color: var(--surface-alt);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--fg-strong);
+    @apply h-11 rounded-xl border-0 px-4 text-body-md focus:outline-none focus:ring-2 focus:ring-[#219ebc];
+  }
+}
