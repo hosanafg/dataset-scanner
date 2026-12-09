@@ -1,0 +1,16 @@
+.git
+.gitignore
+.agents
+node_modules
+dist
+wasm-core/target
+wasm-core/pkg
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.gif
+bg.webp
+image.png
+README.md
+REQUISITOS.md

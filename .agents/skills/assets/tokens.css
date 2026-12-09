@@ -1,0 +1,63 @@
+/* Penumbra · tokens · tema claro + escuro
+   Uso: <html data-theme="light|dark"> força o tema; sem o atributo segue o sistema.
+   Qualquer elemento com data-theme="dark" (ex.: .hero) cria uma ilha escura dentro de página clara. */
+
+:root {
+  /* Primitivos neutros (não usar direto nos componentes) */
+  --n-0:#FFFFFF; --n-50:#F7F7F5; --n-100:#EFEFEC; --n-200:#E2E2DE; --n-300:#CFCFCA;
+  --n-500:#7A7A76; --n-600:#5C5C58; --n-700:#3F3F3C; --n-800:#2A2A28; --n-900:#151514; --n-950:#0B0B0B;
+
+  /* Tipografia */
+  --font: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs-0:.8125rem; --fs-1:1rem; --fs-2:1.125rem; --fs-3:1.5rem; --fs-4:2.25rem; --fs-5:clamp(2.5rem,6vw,4.5rem);
+
+  /* Forma e espaço */
+  --r-sm:10px; --r-md:16px; --r-lg:28px; --r-pill:999px;
+  --s-1:.25rem; --s-2:.5rem; --s-3:.75rem; --s-4:1rem; --s-5:1.5rem; --s-6:2.5rem; --s-7:4rem;
+  --tap:44px;               /* alvo mínimo de toque */
+  --dur:140ms; --ease:cubic-bezier(.2,.7,.2,1);
+}
+
+/* ---------- CLARO (padrão) ---------- */
+:root, [data-theme="light"] {
+  --bg:var(--n-100); --surface:var(--n-50); --surface-2:var(--n-200);
+  --fg:var(--n-900); --fg-muted:var(--n-600);
+  --border-ui:var(--n-500);      /* bordas de controles: ≥3:1 (WCAG 1.4.11) */
+  --hairline:var(--n-300);       /* divisores decorativos */
+  --primary:var(--n-900); --primary-hover:var(--n-700); --primary-active:var(--n-950); --on-primary:var(--n-50);
+  --focus:var(--n-900);
+  --danger:#A8180F; --success:#1F6B3A;
+  --shadow-raise:0 1px 0 rgba(255,255,255,.14) inset, 0 8px 18px -10px rgba(0,0,0,.55);
+  --shadow-card:0 1px 0 #fff inset, 0 24px 48px -28px rgba(0,0,0,.28);
+  color-scheme: light;
+}
+
+/* ---------- ESCURO ---------- */
+[data-theme="dark"] {
+  --bg:var(--n-950); --surface:var(--n-900); --surface-2:#222220;
+  --fg:var(--n-50); --fg-muted:#B4B4AF;
+  --border-ui:#8C8C87; --hairline:#2E2E2C;
+  --primary:var(--n-50); --primary-hover:var(--n-200); --primary-active:var(--n-300); --on-primary:var(--n-900);
+  --focus:var(--n-50);
+  --danger:#FF9C93; --success:#7FD99A;
+  --shadow-raise:0 1px 0 rgba(255,255,255,.7) inset, 0 8px 18px -10px rgba(0,0,0,.9);
+  --shadow-card:0 1px 0 rgba(255,255,255,.06) inset, 0 24px 48px -28px rgba(0,0,0,.9);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --bg:var(--n-950); --surface:var(--n-900); --surface-2:#222220;
+    --fg:var(--n-50); --fg-muted:#B4B4AF;
+    --border-ui:#8C8C87; --hairline:#2E2E2C;
+    --primary:var(--n-50); --primary-hover:var(--n-200); --primary-active:var(--n-300); --on-primary:var(--n-900);
+    --focus:var(--n-50);
+    --danger:#FF9C93; --success:#7FD99A;
+    --shadow-raise:0 1px 0 rgba(255,255,255,.7) inset, 0 8px 18px -10px rgba(0,0,0,.9);
+    --shadow-card:0 1px 0 rgba(255,255,255,.06) inset, 0 24px 48px -28px rgba(0,0,0,.9);
+    color-scheme: dark;
+  }
+}
+
+/* Escopo: qualquer elemento com data-theme precisa pintar o próprio fundo/texto */
+[data-theme] { background:var(--bg); color:var(--fg); }
+body { margin:0; font-family:var(--font); font-size:var(--fs-1); line-height:1.6; background:var(--bg); color:var(--fg); }

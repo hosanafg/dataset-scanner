@@ -1,0 +1,10 @@
+services:
+  dataset-scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dataset-scanner:latest
+    container_name: dataset-scanner
+    ports:
+      - "${PORT:-8080}:80"
+    restart: unless-stopped
