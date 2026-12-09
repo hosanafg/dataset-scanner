@@ -30,7 +30,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY index.html vite.config.ts tailwind.config.js postcss.config.js ./
-COPY tsconfig.json tsconfig.app.json tsconfig.node.json ./
+COPY tsconfig.json ./
+COPY config ./config
 COPY src ./src
 COPY --from=wasm-builder /app/wasm-core/pkg ./wasm-core/pkg
 

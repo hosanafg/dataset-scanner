@@ -3,68 +3,90 @@
 @tailwind utilities;
 
 :root {
-  /* Tema Claro — Mapeamento WCAG 2.x */
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-alt: rgba(142, 202, 230, 0.22);
-  --fg: #023047;
-  --fg-strong: #023047;
-  --fg-muted: #18516d;
-  --divider: rgba(2, 48, 71, 0.14);
+  /* Penumbra · Primitivos neutros */
+  --n-0: #ffffff;
+  --n-50: #f7f7f5;
+  --n-100: #efefec;
+  --n-200: #e2e2de;
+  --n-300: #cfcfca;
+  --n-500: #7a7a76;
+  --n-600: #5c5c58;
+  --n-700: #3f3f3c;
+  --n-800: #2a2a28;
+  --n-900: #151514;
+  --n-950: #0b0b0b;
 
-  /* Glassmorphism para TODOS os botões e tooltips */
-  --glass-btn-bg: rgba(142, 202, 230, 0.24);
-  --glass-btn-hover: rgba(142, 202, 230, 0.42);
-  --glass-btn-border: rgba(2, 48, 71, 0.16);
-  --glass-cta-bg: rgba(255, 183, 3, 0.82);
-  --glass-cta-hover: rgba(251, 133, 0, 0.88);
-  --glass-alert-bg: rgba(251, 133, 0, 0.78);
-  --glass-tooltip-bg: rgba(255, 255, 255, 0.82);
-  --overlay-bg: rgba(2, 48, 71, 0.26);
+  /* Penumbra · Claro (creme suave para conforto visual + grafite, WCAG AA/AAA) */
+  --bg: #f4efe6;
+  --surface: #faf7f0;
+  --surface-2: #e8e1d3;
+  --surface-alt: #e8e1d3;
+  --fg: var(--n-900);
+  --fg-strong: var(--n-900);
+  --fg-muted: #565249;
+  --border-ui: #7a7468;
+  --hairline: #ddd5c5;
+  --divider: #ddd5c5;
+  --focus: var(--n-900);
 
-  /* Acentos WCAG no tema claro */
-  --accent-blue: #0b5d7a;
-  --accent-cyan: #0b5d7a;
-  --accent-green: #1e6036;
-  --accent-amber: #8a4b00;
-  --accent-orange: #9c4a00;
-  --accent-red: #a81c19;
-  --accent-violet: #3f4391;
+  /* Hover & CTA em Laranja Editorial (WCAG AA/AAA com #151514) */
+  --cta: #ea6a12;
+  --cta-hover: #f47a1f;
+  --danger: #a8180f;
+  --success: #1f6b3a;
+  --overlay-bg: rgba(21, 21, 20, 0.45);
 
-  --selection-bg: #ffb703;
-  --selection-fg: #011b29;
+  /* Estados semânticos WCAG no tema claro */
+  --accent-blue: var(--n-900);
+  --accent-cyan: var(--n-700);
+  --accent-green: var(--success);
+  --accent-amber: #b84a00;
+  --accent-orange: #c2410c;
+  --accent-red: var(--danger);
+  --accent-violet: var(--n-700);
+
+  --selection-bg: #ea6a12;
+  --selection-fg: #151514;
+  --tap: 44px;
+  --dur: 140ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  color-scheme: light;
 }
 
-.dark {
-  /* Tema Escuro — Mapeamento WCAG 2.x */
-  --bg: #011b29;
-  --surface: #023047;
-  --surface-alt: rgba(142, 202, 230, 0.12);
-  --fg: #e8f4fa;
-  --fg-strong: #e8f4fa;
-  --fg-muted: #a9c4d2;
-  --divider: rgba(142, 202, 230, 0.18);
+.dark,
+[data-theme='dark'] {
+  /* Penumbra · Escuro (grafite profundo + porcelana, WCAG AA) */
+  --bg: var(--n-950);
+  --surface: var(--n-900);
+  --surface-2: #222220;
+  --surface-alt: #222220;
+  --fg: var(--n-50);
+  --fg-strong: var(--n-50);
+  --fg-muted: #b4b4af;
+  --border-ui: #8c8c87;
+  --hairline: #2e2e2c;
+  --divider: #2e2e2c;
+  --focus: var(--n-50);
 
-  /* Glassmorphism para TODOS os botões e tooltips */
-  --glass-btn-bg: rgba(142, 202, 230, 0.14);
-  --glass-btn-hover: rgba(142, 202, 230, 0.28);
-  --glass-btn-border: rgba(142, 202, 230, 0.24);
-  --glass-cta-bg: rgba(255, 183, 3, 0.86);
-  --glass-cta-hover: rgba(251, 133, 0, 0.9);
-  --glass-alert-bg: rgba(251, 133, 0, 0.82);
-  --glass-tooltip-bg: rgba(2, 48, 71, 0.86);
-  --overlay-bg: rgba(1, 27, 41, 0.62);
+  /* Hover & CTA em Laranja Editorial */
+  --cta: #f47a1f;
+  --cta-hover: #ff8c38;
+  --danger: #ff9c93;
+  --success: #7fd99a;
+  --overlay-bg: rgba(0, 0, 0, 0.72);
 
-  --accent-blue: #8ecae6;
-  --accent-cyan: #8ecae6;
-  --accent-green: #9be0b0;
-  --accent-amber: #ffb703;
-  --accent-orange: #fb8500;
-  --accent-red: #ff8a85;
-  --accent-violet: #c2c8ff;
+  /* Estados semânticos WCAG no tema escuro */
+  --accent-blue: var(--n-50);
+  --accent-cyan: #cfcfca;
+  --accent-green: var(--success);
+  --accent-amber: #f47a1f;
+  --accent-orange: #ff8c38;
+  --accent-red: var(--danger);
+  --accent-violet: #cfcfca;
 
-  --selection-bg: #ffb703;
-  --selection-fg: #011b29;
+  --selection-bg: #f47a1f;
+  --selection-fg: #151514;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -77,32 +99,13 @@
     position: relative;
     background-color: var(--bg);
     color: var(--fg);
-    font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
-    font-size: 16px;
+    font-family: 'Roboto Mono', ui-monospace, SFMono-Regular, monospace;
+    font-size: 14px;
     line-height: 1.65;
-    letter-spacing: 0.02em;
-    transition: background-color 220ms ease, color 220ms ease;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
-  /* Textura grainy aparente sobre a página */
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 2;
-    opacity: 0.24;
-    mix-blend-mode: multiply;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-size: 180px 180px;
-  }
-
-  .dark body::before {
-    opacity: 0.16;
-    mix-blend-mode: screen;
-  }
-
+  /* Background limpo (textura noise salva em src/styles/background-effects.backup.css) */
   #root {
     position: relative;
     z-index: 3;
@@ -116,6 +119,11 @@
     letter-spacing: -0.02em;
   }
 
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
   ::selection {
     background-color: var(--selection-bg);
     color: var(--selection-fg);
@@ -123,120 +131,318 @@
 }
 
 @layer components {
+  /* ==========================================================================
+   * PENUMBRA · SUPERFÍCIES SEM BORDAS (alinhadas ao padding do título)
+   * ========================================================================== */
   .sol-section {
     background: transparent;
     border: none;
+    border-radius: 0px;
     @apply py-10 transition-colors;
   }
 
+  .card-brutal {
+    background-color: var(--surface-2);
+    color: var(--fg);
+    border: none;
+    border-radius: 14px;
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+
+  .card-brutal:hover {
+    background-color: var(--cta-hover);
+    color: #151514;
+  }
+
+  .card-brutal-active {
+    background-color: var(--cta);
+    border: none;
+    border-radius: 14px;
+    color: #151514;
+  }
+
   .glass-progress-track {
-    background-color: var(--glass-btn-bg);
-    border: 1px solid var(--glass-btn-border);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    @apply h-3 w-full overflow-hidden rounded-full;
+    background-color: var(--surface-2);
+    border: none;
+    border-radius: 999px;
+    @apply h-3 w-full overflow-hidden;
   }
 
   .glass-progress-fill {
-    background-color: var(--glass-cta-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    @apply h-full rounded-full transition-all duration-150;
+    background-color: var(--cta);
+    border-radius: 999px;
+    @apply h-full transition-all duration-150;
   }
 
   .sol-modal {
     background-color: var(--surface);
-    @apply rounded-xl border-0 p-6 transition-colors;
+    border: none;
+    border-radius: 22px;
+    @apply p-6 transition-colors;
   }
 
   .glass-tooltip {
-    background-color: var(--glass-tooltip-bg);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid var(--glass-btn-border);
-    color: var(--fg-strong);
-    @apply rounded-xl p-3.5 text-sm;
+    background-color: var(--surface);
+    border: none;
+    border-radius: 14px;
+    color: var(--fg);
+    @apply p-3.5 text-xs;
   }
 
   .glass-overlay {
     background-color: var(--overlay-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
-  /* TODOS os botões na estética Glassmorphism com affordance clara de clicabilidade */
-  .sol-btn-primary {
-    background-color: var(--glass-cta-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(2, 48, 71, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
-    color: #011b29;
-    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-    @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
-  }
-
-  .sol-btn-primary:hover:not(:disabled) {
-    background-color: var(--glass-cta-hover);
-  }
-
-  .sol-btn-ghost {
-    background-color: var(--glass-btn-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-btn-border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-    color: var(--fg-strong);
-    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-    @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
-  }
-
-  .sol-btn-ghost:hover:not(:disabled) {
-    background-color: var(--glass-btn-hover);
-  }
-
-  .sol-btn-danger {
-    background-color: var(--glass-alert-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(2, 48, 71, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-    color: #011b29;
-    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
-  }
-
-  .glass-pill-btn {
-    background-color: var(--glass-btn-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-btn-border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-    color: var(--fg-strong);
-    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-    @apply inline-flex cursor-pointer items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
-  }
-
-  .glass-pill-btn:hover {
-    background-color: var(--glass-btn-hover);
-  }
-
-  .glass-pill-btn-active {
-    background-color: var(--glass-cta-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(2, 48, 71, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
-    color: #011b29;
-    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-    @apply inline-flex cursor-pointer items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .sol-input {
-    background-color: var(--surface-alt);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: var(--fg-strong);
-    @apply h-11 rounded-xl border-0 px-4 text-body-md focus:outline-none focus:ring-2 focus:ring-[#219ebc];
+    background-color: var(--surface-2);
+    border: none;
+    border-radius: 12px;
+    color: var(--fg);
+    min-height: var(--tap);
+    @apply px-4 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[#ea6a12];
+  }
+
+  /* ==========================================================================
+   * BOTÕES MINIMALISTAS · HOVER LARANJA + FRAME DE MIRA COMO AFFORDANCE
+   * (sem liquid glass, sem drop-shadow)
+   * ========================================================================== */
+  .btn-frame-hover {
+    position: relative;
+  }
+
+  .btn-frame-hover::before,
+  .btn-frame-hover::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: -5px;
+    opacity: 0;
+    transition: opacity 130ms ease-out;
+  }
+
+  /* 4 cantoneiras de mira (frame de visão computacional) no hover/foco */
+  .btn-frame-hover::before {
+    background:
+      linear-gradient(to right, var(--cta) 2px, transparent 2px) 0 0 / 9px 9px no-repeat,
+      linear-gradient(to bottom, var(--cta) 2px, transparent 2px) 0 0 / 9px 9px no-repeat,
+      linear-gradient(to left, var(--cta) 2px, transparent 2px) 100% 0 / 9px 9px no-repeat,
+      linear-gradient(to bottom, var(--cta) 2px, transparent 2px) 100% 0 / 9px 9px no-repeat;
+  }
+
+  .btn-frame-hover::after {
+    background:
+      linear-gradient(to right, var(--cta) 2px, transparent 2px) 0 100% / 9px 9px no-repeat,
+      linear-gradient(to top, var(--cta) 2px, transparent 2px) 0 100% / 9px 9px no-repeat,
+      linear-gradient(to left, var(--cta) 2px, transparent 2px) 100% 100% / 9px 9px no-repeat,
+      linear-gradient(to top, var(--cta) 2px, transparent 2px) 100% 100% / 9px 9px no-repeat;
+  }
+
+  .btn-frame-hover:hover:not(:disabled)::before,
+  .btn-frame-hover:hover:not(:disabled)::after,
+  .btn-frame-hover:focus-visible:not(:disabled)::before,
+  .btn-frame-hover:focus-visible:not(:disabled)::after {
+    opacity: 1;
+  }
+
+  .liquid-glass-switch {
+    background-color: var(--surface-2);
+    border: 1px solid var(--hairline);
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+
+  .liquid-glass-switch:hover {
+    background-color: var(--cta);
+    border-color: var(--cta);
+  }
+
+  .liquid-glass-default {
+    background-color: var(--surface-2);
+    border: 1px solid transparent;
+    color: var(--fg);
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+  }
+
+  .liquid-glass-default:hover:not(:disabled) {
+    background-color: var(--cta);
+    color: #151514;
+  }
+
+  .liquid-glass-cta {
+    background-color: var(--fg);
+    border: 1px solid transparent;
+    color: var(--bg);
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+  }
+
+  .liquid-glass-cta:hover:not(:disabled) {
+    background-color: var(--cta);
+    color: #151514;
+  }
+
+  .liquid-glass-alert {
+    background-color: var(--surface-2);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+  }
+
+  .liquid-glass-alert:hover:not(:disabled) {
+    background-color: var(--cta);
+    border-color: var(--cta);
+    color: #151514;
+  }
+
+  .liquid-glass-active {
+    background-color: var(--cta);
+    border: 1px solid transparent;
+    color: #151514;
+    transition: transform 90ms ease-out, background-color 120ms ease-out;
+  }
+
+  .liquid-glass-active:hover:not(:disabled) {
+    background-color: var(--cta-hover);
+  }
+
+  .liquid-glass-default:active:not(:disabled),
+  .liquid-glass-cta:active:not(:disabled),
+  .liquid-glass-alert:active:not(:disabled),
+  .liquid-glass-active:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* Desabilitado: contorno tracejado */
+  .liquid-glass-default:disabled,
+  .liquid-glass-cta:disabled,
+  .liquid-glass-alert:disabled,
+  .liquid-glass-active:disabled,
+  .sol-btn-primary:disabled,
+  .sol-btn-ghost:disabled,
+  .sol-btn-danger:disabled {
+    border: 1px dashed var(--border-ui);
+    background: transparent;
+    color: var(--fg-muted);
+    transform: none;
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .sol-btn-primary {
+    background-color: var(--fg);
+    color: var(--bg);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    @apply btn-frame-hover inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-label-sm uppercase tracking-wider active:scale-[0.97];
+  }
+
+  .sol-btn-primary:hover:not(:disabled) {
+    background-color: var(--cta);
+    color: #151514;
+  }
+
+  .sol-btn-ghost {
+    background-color: var(--surface-2);
+    color: var(--fg);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    @apply btn-frame-hover inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider active:scale-[0.97];
+  }
+
+  .sol-btn-ghost:hover:not(:disabled) {
+    background-color: var(--cta);
+    color: #151514;
+  }
+
+  .sol-btn-danger {
+    background-color: var(--surface-2);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    @apply btn-frame-hover inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-label-sm uppercase tracking-wider active:scale-[0.97];
+  }
+
+  .sol-btn-danger:hover:not(:disabled) {
+    background-color: var(--cta);
+    border-color: var(--cta);
+    color: #151514;
+  }
+
+  .glass-pill-btn {
+    background-color: var(--surface-2);
+    color: var(--fg);
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    transition: transform 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    @apply btn-frame-hover inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider active:scale-[0.97];
+  }
+
+  .glass-pill-btn:hover {
+    background-color: var(--cta);
+    color: #151514;
+  }
+
+  .glass-pill-btn-active {
+    background-color: var(--cta);
+    color: #151514;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    transition: transform 90ms ease-out, background-color 120ms ease-out;
+    @apply btn-frame-hover inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider active:scale-[0.97];
+  }
+
+  .glass-pill-btn-active:hover {
+    background-color: var(--cta-hover);
+  }
+}
+
+@keyframes grid-stack-drop {
+  0% {
+    transform: translateY(-76vh);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  26% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  82% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  94% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-76vh);
+    opacity: 0;
+  }
+}
+
+.animate-grid-stack {
+  animation-name: grid-stack-drop;
+  animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-grid-stack {
+    animation: none;
+  }
+  .card-brutal,
+  .liquid-glass-default,
+  .liquid-glass-cta,
+  .liquid-glass-alert,
+  .liquid-glass-active,
+  .liquid-glass-switch,
+  .sol-btn-primary,
+  .sol-btn-ghost,
+  .sol-btn-danger,
+  .glass-pill-btn,
+  .glass-pill-btn-active {
+    transition: none;
   }
 }

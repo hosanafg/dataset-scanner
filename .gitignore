@@ -1,5 +1,7 @@
 node_modules/
 dist/
 wasm-core/target/
+*.tsbuildinfo
 .DS_Store
 *.log
+REQUISITOS.md

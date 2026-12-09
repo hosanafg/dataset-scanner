@@ -3,7 +3,6 @@ import {
   Archive,
   FolderOutput,
   Play,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { IconTooltipButton } from './IconTooltipButton';
@@ -65,59 +64,64 @@ export function HoldoutConfigPanel({
 
   return (
     <section
-      className={`sol-section space-y-6 transition-opacity ${
+      className={`grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-12 transition-opacity lg:grid-cols-[160px_1fr] lg:gap-12 ${
         disabled ? 'pointer-events-none opacity-45' : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <SlidersHorizontal className="h-5 w-5 text-[#219ebc]" strokeWidth={1.5} />
-          <div>
-            <p className="font-display text-label-sm uppercase text-on-surface-muted">
-              Categoria de Análise (RF03)
-            </p>
-            <h2 className="text-headline-md text-on-surface-strong">
-              Holdout — Configuração & Saída
-            </h2>
-          </div>
-        </div>
-        <span className="font-display text-label-sm uppercase text-on-surface-muted">Holdout</span>
+      {/* Índice de ficha técnica */}
+      <div className="space-y-1">
+        <p className="font-mono text-xs font-semibold tracking-[0.14em] tabular-nums text-on-surface-muted">
+          02
+        </p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+          Holdout
+        </p>
       </div>
 
-      <div className="grid gap-10 md:grid-cols-2">
-        {/* RF04 */}
-        <div className="space-y-3">
-          <p className="font-display text-label-sm uppercase text-on-surface-muted">
-            Modo de Particionamento (RF04)
+      <div className="space-y-8">
+        <div>
+          <h2 className="font-display text-headline-md font-bold text-on-surface-strong">
+            Configuração & Saída
+          </h2>
+          <p className="mt-1 text-xs text-on-surface-muted">
+            Defina o modo de particionamento, proporções de treino/validação/teste e destino.
           </p>
-          <div className="space-y-3">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="radio"
-                name="splitMode"
-                checked={config.mode === 'stratified'}
-                onChange={() => onChange({ ...config, mode: 'stratified' })}
-                className="mt-1.5 h-4 w-4 accent-[#219ebc]"
-              />
-              <div>
-                <p className="font-display text-body-md font-bold text-on-surface-strong">
-                  Split estratificado por classe
-                </p>
-                <p className="text-sm text-on-surface-muted">
-                  Mantém a proporção exata de cada classe em treino, validação e teste.
-                </p>
-              </div>
-            </label>
+        </div>
 
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="radio"
-                name="splitMode"
-                checked={config.mode === 'random'}
-                onChange={() => onChange({ ...config, mode: 'random' })}
-                className="mt-1.5 h-4 w-4 accent-[#219ebc]"
-              />
-              <div>
+        <div className="grid gap-10 md:grid-cols-2">
+          {/* RF04 */}
+          <div className="space-y-3">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-on-surface-muted">
+              Modo de Particionamento
+            </p>
+            <div className="space-y-3">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="radio"
+                  name="splitMode"
+                  checked={config.mode === 'stratified'}
+                  onChange={() => onChange({ ...config, mode: 'stratified' })}
+                  className="mt-1 h-4 w-4 accent-[#ea6a12]"
+                />
+                <div>
+                  <p className="font-display text-sm font-bold text-on-surface-strong">
+                    Split estratificado por classe
+                  </p>
+                  <p className="text-xs text-on-surface-muted">
+                    Mantém a proporção exata de cada classe em treino, validação e teste.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="radio"
+                  name="splitMode"
+                  checked={config.mode === 'random'}
+                  onChange={() => onChange({ ...config, mode: 'random' })}
+                  className="mt-1 h-4 w-4 accent-[#ea6a12]"
+                />
+                <div>
                 <p className="font-display text-body-md font-bold text-on-surface-strong">
                   Split aleatório pelo diretório raiz
                 </p>
@@ -222,9 +226,9 @@ export function HoldoutConfigPanel({
               checked={config.exportZip}
               disabled={!fsAccessSupported}
               onChange={(e) => onChange({ ...config, exportZip: e.target.checked })}
-              className="h-4 w-4 accent-[#219ebc]"
+              className="h-4 w-4 accent-[#ea6a12]"
             />
-            <Archive className="h-4 w-4 text-[#219ebc]" strokeWidth={1.5} />
+            <Archive className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
             <span>Exportar também em .zip</span>
           </label>
         </div>
@@ -242,7 +246,7 @@ export function HoldoutConfigPanel({
       </div>
 
       {!hasOutputDestination && (
-        <p className="flex items-center gap-2 text-sm text-accent-red">
+        <p className="flex items-center gap-2 text-xs text-accent-red">
           <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
           <span>
             Selecione um diretório local de saída ou marque a opção Exportar também em .zip para
@@ -250,6 +254,7 @@ export function HoldoutConfigPanel({
           </span>
         </p>
       )}
+      </div>
     </section>
   );
 }

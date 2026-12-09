@@ -11,8 +11,10 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import heroFolderImg from '../image.png';
 import { AbstractBackdrop } from './components/AbstractBackdrop';
+import { CursorCoords } from './components/CursorCoords';
+import { FallingGridBlocks } from './components/FallingGridBlocks';
+import { HeroFeatureCarousel } from './components/HeroFeatureCarousel';
 import { ConflictGallery } from './components/ConflictGallery';
 import { DeleteEntryModal } from './components/DeleteEntryModal';
 import {
@@ -481,7 +483,7 @@ export default function App() {
   };
 
   return (
-    <div id="inicio" className="relative flex min-h-screen flex-col">
+    <div id="inicio" className="relative flex min-h-screen flex-col overflow-x-clip">
       <AbstractBackdrop />
 
       {/* Inputs ocultos */}
@@ -501,86 +503,75 @@ export default function App() {
         onChange={handleSelectClassesFile}
       />
 
-      {/* Topbar Minimalista estilo Landing Page (referência) */}
-      <nav className="relative z-10 flex items-center justify-between px-6 py-7 md:px-14">
-        <a
-          href="#inicio"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-[#023047] font-display text-sm font-bold tracking-tight text-[#e8f4fa] transition hover:bg-[#ffb703] hover:text-[#011b29] dark:bg-[#e8f4fa] dark:text-[#011b29] dark:hover:bg-[#ffb703]"
-          aria-label="Dataset scanner"
-        >
-          ds.
-        </a>
-
-        <div className="flex items-center gap-6">
-          <div className="hidden items-center gap-7 font-display text-xs font-bold uppercase tracking-[0.16em] text-on-surface-muted md:flex">
-            <a href="#inicio" className="text-on-surface-strong transition hover:text-accent-blue">
-              Início
-            </a>
-            <a href="#workspace" className="transition hover:text-on-surface-strong">
-              Holdout
-            </a>
-            {auditReport && (
-              <>
-                <a href="#diagnostico" className="transition hover:text-on-surface-strong">
-                  Diagnóstico
-                </a>
-                <a href="#exportacao" className="transition hover:text-on-surface-strong">
-                  Exportar
-                </a>
-              </>
-            )}
-          </div>
-
-          {/* Sliding button sem legenda em glassmorphism */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={theme === 'dark'}
-            aria-label="Alternar tema claro e escuro"
-            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-            className="relative inline-flex h-10 w-[68px] shrink-0 cursor-pointer items-center rounded-full border border-[var(--glass-btn-border)] bg-[var(--glass-btn-bg)] p-1 backdrop-blur-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#219ebc]"
-          >
-            <span
-              className={`flex h-8 w-8 transform items-center justify-center rounded-full transition-transform duration-200 ${
-                theme === 'dark' ? 'translate-x-7' : 'translate-x-0'
-              }`}
-              style={{
-                backgroundColor: theme === 'dark' ? '#ffb703' : '#023047',
-                color: theme === 'dark' ? '#011b29' : '#ffb703',
-              }}
-            >
-              {theme === 'dark' ? (
-                <Moon className="h-4 w-4" strokeWidth={1.5} />
-              ) : (
-                <Sun className="h-4 w-4" strokeWidth={1.5} />
+      {/* Hero Editorial Assimétrico — referência less. + grid quadriculado caindo atrás do texto */}
+      <header className="relative z-10 flex min-h-screen flex-col justify-between bg-[var(--bg)] text-on-surface-strong transition-colors duration-200">
+        {/* Topbar Minimalista: coordenadas do cursor à esquerda + navegação à direita */}
+        <nav className="relative z-20 flex items-center justify-between px-6 py-6 md:px-14">
+          <CursorCoords />
+          <div className="ml-auto flex items-center gap-6">
+            <div className="hidden items-center gap-7 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-muted md:flex">
+              <a href="#inicio" className="text-on-surface-strong transition hover:text-[#ea6a12]">
+                Início
+              </a>
+              <a href="#workspace" className="transition hover:text-[#ea6a12]">
+                Holdout
+              </a>
+              {auditReport && (
+                <>
+                  <a href="#diagnostico" className="transition hover:text-[#ea6a12]">
+                    Diagnóstico
+                  </a>
+                  <a href="#exportacao" className="transition hover:text-[#ea6a12]">
+                    Exportar
+                  </a>
+                </>
               )}
-            </span>
-          </button>
-        </div>
-      </nav>
+            </div>
 
-      {/* Hero Landing Page — ponta do cabo USB de image.png conectada ao final de "Dataset scanner" */}
-      <header className="relative z-10 flex min-h-[78vh] flex-col justify-center overflow-hidden px-6 py-12 md:px-14">
-        <div className="relative z-10 space-y-5">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.26em] text-accent-orange">
-            Local-First • YOLO &amp; Holdout
-          </p>
+            {/* Switch minimalista com frame de affordance e hover laranja */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={theme === 'dark'}
+              aria-label="Alternar tema claro e escuro"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              className="btn-frame-hover liquid-glass-switch relative inline-flex h-10 w-[68px] shrink-0 cursor-pointer items-center rounded-full p-1"
+            >
+              <span
+                className={`flex h-7 w-7 transform items-center justify-center rounded-full transition-transform duration-200 ${
+                  theme === 'dark' ? 'translate-x-7' : 'translate-x-0'
+                }`}
+                style={{
+                  backgroundColor: theme === 'dark' ? '#f47a1f' : '#151514',
+                  color: theme === 'dark' ? '#151514' : '#f4efe6',
+                }}
+              >
+                {theme === 'dark' ? (
+                  <Moon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                ) : (
+                  <Sun className="h-3.5 w-3.5" strokeWidth={1.5} />
+                )}
+              </span>
+            </button>
+          </div>
+        </nav>
 
-          <div className="flex flex-col items-start md:flex-row md:items-start">
-            <div className="shrink-0 space-y-8">
-              <h1 className="whitespace-nowrap font-display text-[clamp(2.8rem,6.4vw,6.2rem)] font-bold leading-[0.95] tracking-tight text-on-surface-strong">
-                Dataset scanner
-              </h1>
+        {/* Corpo do Hero: proporção assimétrica (coluna esquerda com grid caindo + título ao fundo; direita com carrossel editorial) */}
+        <div className="relative grid flex-1 grid-cols-1 items-stretch lg:grid-cols-[1.12fr_1fr]">
+          {/* Coluna Esquerda: caixas do grid caindo ATRÁS do texto até o começo do padding do carrossel */}
+          <div className="relative flex flex-col justify-end gap-7 px-6 pb-10 pt-20 md:pl-14 md:pr-10 lg:pb-14 lg:pt-12">
+            <FallingGridBlocks />
 
-              {/* Ícones minimalistas sem legenda (legenda expande no hover com glassmorphism) */}
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="relative z-10 flex flex-col gap-7">
+              {/* Botões minimalistas (apenas ícone, legenda no hover, frame de mira + hover laranja) */}
+              <div className="flex flex-wrap items-center gap-4">
                 <IconTooltipButton
                   label={
                     isScanningDir
-                      ? 'Mapeando ponteiros...'
+                      ? 'Mapeando pasta...'
                       : dataset
                         ? `Trocar pasta (${dataset.rootName})`
-                        : 'Selecionar pasta local'
+                        : 'Selecionar pasta'
                   }
                   onClick={handlePickInputDirectory}
                   disabled={isScanningDir || isRunningAudit || isExporting}
@@ -602,21 +593,42 @@ export default function App() {
                     <FileText className="h-5 w-5" strokeWidth={1.5} />
                   </IconTooltipButton>
                 ) : (
-                  <IconTooltipButton label="Configurar Holdout" onClick={scrollToWorkspace}>
+                  <IconTooltipButton label="Role para configurar" onClick={scrollToWorkspace}>
                     <ArrowDown className="h-5 w-5" strokeWidth={1.5} />
                   </IconTooltipButton>
                 )}
               </div>
-            </div>
 
-            {/* Imagem conectada diretamente ao final de "Dataset scanner" (ponta USB a ~24.5% do topo) */}
-            <div className="pointer-events-none mt-6 flex-1 select-none md:-ml-1 md:-mt-[4.8rem] lg:-mt-[5.6rem] xl:-mt-[6.4rem]">
-              <img
-                src={heroFolderImg}
-                alt="Pasta azul conectada via cabo USB ao título Dataset scanner"
-                className="h-[320px] w-full max-w-[680px] object-fill object-left-top md:h-[400px] lg:h-[470px] xl:h-[520px]"
-              />
+              <div className="space-y-4">
+                <h1
+                  aria-label="Dataset scanner"
+                  className="font-display text-[clamp(3.1rem,7.2vw,7.4rem)] font-bold uppercase leading-[0.84] tracking-[-0.04em] text-on-surface-strong"
+                >
+                  <span className="flex flex-wrap items-baseline gap-x-3">
+                    <span>DATA</span>
+                    <span className="translate-y-[-0.14em] font-medium tracking-[0.04em] text-on-surface-strong/75">
+                      SET
+                    </span>
+                  </span>
+                  <span className="mt-1 flex flex-wrap items-baseline pl-8 sm:pl-14 md:pl-20">
+                    <span className="tracking-[-0.05em]">SCAN</span>
+                    <span className="translate-y-[0.08em] font-semibold tracking-[0.02em]">
+                      NER
+                    </span>
+                    <span className="text-[#ea6a12]">.</span>
+                  </span>
+                </h1>
+
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-on-surface-muted">
+                  100% Local &nbsp;·&nbsp; Até 35.000 imagens &nbsp;·&nbsp; Zero upload
+                </p>
+              </div>
             </div>
+          </div>
+
+          {/* Coluna Direita: carrossel editorial com quadro principal + próximo quadro espiando */}
+          <div className="relative z-10 flex items-center pb-10 pl-6 pr-0 pt-6 md:pl-8 lg:pb-14 lg:pt-6">
+            <HeroFeatureCarousel />
           </div>
         </div>
       </header>
@@ -649,18 +661,27 @@ export default function App() {
           </div>
         )}
 
-        {/* Resumo Modular do Dataset Carregado */}
+        {/* 01 · Ficha Técnica do Dataset Carregado */}
         {dataset && (
-          <section className="sol-section">
+          <section className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-12 lg:grid-cols-[160px_1fr] lg:gap-12">
+            <div className="space-y-1">
+              <p className="font-mono text-xs font-semibold tracking-[0.14em] tabular-nums text-on-surface-muted">
+                01
+              </p>
+              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+                Dataset
+              </p>
+            </div>
+
             <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <p className="font-display text-label-sm uppercase text-on-surface-muted">
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
                   Pasta Raiz
                 </p>
-                <p className="mt-1 truncate font-display text-headline-md font-bold text-on-surface-strong">
+                <p className="mt-1.5 truncate font-display text-headline-md font-bold text-on-surface-strong">
                   {dataset.rootName}
                 </p>
-                <p className="text-sm text-on-surface-muted">
+                <p className="mt-1 text-xs text-on-surface-muted">
                   {dataset.layout === 'class-folders'
                     ? `Por classes (${dataset.classFolders.length} pastas)`
                     : 'Estrutura padrão (images/ + labels/)'}
@@ -668,35 +689,35 @@ export default function App() {
               </div>
 
               <div>
-                <p className="font-display text-label-sm uppercase text-on-surface-muted">
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
                   Imagens Mapeadas
                 </p>
-                <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
+                <p className="mt-1.5 font-display text-headline-md font-bold tabular-nums text-on-surface-strong">
                   {dataset.totalImages.toLocaleString('pt-BR')}
                 </p>
-                <p className="text-sm text-on-surface-muted">Ponteiros em disco (zero RAM)</p>
+                <p className="mt-1 text-xs text-on-surface-muted">Ponteiros em disco (zero RAM)</p>
               </div>
 
               <div>
-                <p className="font-display text-label-sm uppercase text-on-surface-muted">
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
                   Labels (.txt)
                 </p>
-                <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
+                <p className="mt-1.5 font-display text-headline-md font-bold tabular-nums text-on-surface-strong">
                   {dataset.totalLabels.toLocaleString('pt-BR')}
                 </p>
-                <p className="text-sm text-on-surface-muted">
+                <p className="mt-1 text-xs tabular-nums text-on-surface-muted">
                   {dataset.entries.length.toLocaleString('pt-BR')} chaves únicas
                 </p>
               </div>
 
               <div>
-                <p className="font-display text-label-sm uppercase text-on-surface-muted">
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
                   Mapeamento Classes
                 </p>
-                <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
+                <p className="mt-1.5 font-display text-headline-md font-bold text-on-surface-strong">
                   {dataset.metadataFile?.filename ?? 'Automático (Class 0..N)'}
                 </p>
-                <p className="text-sm text-on-surface-muted">
+                <p className="mt-1 text-xs tabular-nums text-on-surface-muted">
                   {Object.keys(dataset.classNames).length} classes mapeadas
                 </p>
               </div>
@@ -704,7 +725,7 @@ export default function App() {
           </section>
         )}
 
-        {/* Módulo 2: Configuração Holdout */}
+        {/* 02 · Ficha Técnica: Configuração Holdout */}
         <HoldoutConfigPanel
           disabled={!dataset || isExporting}
           isRunning={isRunningAudit}
@@ -724,61 +745,104 @@ export default function App() {
 
         {/* Progresso da Auditoria em Tempo Real */}
         {isRunningAudit && progress && (
-          <section className="sol-section space-y-3">
-            <div className="flex items-center justify-between text-base">
-              <span className="font-display font-bold text-on-surface-strong">
-                {progress.phase === 'auditing'
-                  ? 'Auditando imagens e labels em paralelo (Rust/Wasm)...'
-                  : 'Agrupando duplicadas perceptuais (BK-Tree)...'}
-              </span>
-              <span className="font-display font-bold text-on-surface-strong">
-                {progress.processed.toLocaleString('pt-BR')} /{' '}
-                {progress.total.toLocaleString('pt-BR')} ({progress.percent}%)
-              </span>
+          <section className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-10 lg:grid-cols-[160px_1fr] lg:gap-12">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+              Execução
             </div>
-            <div className="glass-progress-track">
-              <div
-                className="glass-progress-fill"
-                style={{ width: `${progress.percent}%` }}
-              />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-display font-bold text-on-surface-strong">
+                  {progress.phase === 'auditing'
+                    ? 'Auditando imagens e labels em paralelo (Rust/Wasm)...'
+                    : 'Agrupando duplicadas perceptuais (BK-Tree)...'}
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-on-surface-strong">
+                  {progress.processed.toLocaleString('pt-BR')} /{' '}
+                  {progress.total.toLocaleString('pt-BR')} ({progress.percent}%)
+                </span>
+              </div>
+              <div className="glass-progress-track">
+                <div
+                  className="glass-progress-fill"
+                  style={{ width: `${progress.percent}%` }}
+                />
+              </div>
             </div>
           </section>
         )}
 
-        {/* Módulos 3, 4 e 5 */}
+        {/* 03, 04 e 05 · Pranchas de Diagnóstico, Saneamento e Exportação */}
         {dataset && auditReport && (
           <>
-            <div id="diagnostico">
-              <DiagnosticsDashboard
-                report={auditReport}
-                activeFilter={activeConflictFilter}
-                onSelectFilter={setActiveConflictFilter}
-              />
+            <div
+              id="diagnostico"
+              className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-4 lg:grid-cols-[160px_1fr] lg:gap-12"
+            >
+              <div className="space-y-1 pt-10">
+                <p className="font-mono text-xs font-semibold tracking-[0.14em] tabular-nums text-on-surface-muted">
+                  03
+                </p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+                  Diagnóstico
+                </p>
+              </div>
+              <div>
+                <DiagnosticsDashboard
+                  report={auditReport}
+                  activeFilter={activeConflictFilter}
+                  onSelectFilter={setActiveConflictFilter}
+                />
+              </div>
             </div>
 
-            <ConflictGallery
-              dataset={dataset}
-              report={auditReport}
-              activeFilter={activeConflictFilter}
-              onSelectFilter={setActiveConflictFilter}
-              includeUnlabeledInSplit={includeUnlabeledInSplit}
-              onToggleIncludeUnlabeled={setIncludeUnlabeledInSplit}
-              onRequestEditClass={(entry, record) => setEditTarget({ entry, record })}
-              onRequestDeleteEntry={(entry, record) => setDeleteTarget({ entry, record })}
-            />
+            <div className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-4 lg:grid-cols-[160px_1fr] lg:gap-12">
+              <div className="space-y-1 pt-10">
+                <p className="font-mono text-xs font-semibold tracking-[0.14em] tabular-nums text-on-surface-muted">
+                  04
+                </p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+                  Saneamento
+                </p>
+              </div>
+              <div>
+                <ConflictGallery
+                  dataset={dataset}
+                  report={auditReport}
+                  activeFilter={activeConflictFilter}
+                  onSelectFilter={setActiveConflictFilter}
+                  includeUnlabeledInSplit={includeUnlabeledInSplit}
+                  onToggleIncludeUnlabeled={setIncludeUnlabeledInSplit}
+                  onRequestEditClass={(entry, record) => setEditTarget({ entry, record })}
+                  onRequestDeleteEntry={(entry, record) => setDeleteTarget({ entry, record })}
+                />
+              </div>
+            </div>
 
             {holdoutPlan && (
-              <div id="exportacao">
-                <HoldoutExportPanel
-                  dataset={dataset}
-                  config={config}
-                  plan={holdoutPlan}
-                  isExporting={isExporting}
-                  exportProgress={exportProgress}
-                  exportResult={exportResult}
-                  onExport={handleExportHoldout}
-                  onCancelExport={handleCancelExport}
-                />
+              <div
+                id="exportacao"
+                className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-4 lg:grid-cols-[160px_1fr] lg:gap-12"
+              >
+                <div className="space-y-1 pt-10">
+                  <p className="font-mono text-xs font-semibold tracking-[0.14em] tabular-nums text-on-surface-muted">
+                    05
+                  </p>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+                    Exportação
+                  </p>
+                </div>
+                <div>
+                  <HoldoutExportPanel
+                    dataset={dataset}
+                    config={config}
+                    plan={holdoutPlan}
+                    isExporting={isExporting}
+                    exportProgress={exportProgress}
+                    exportResult={exportResult}
+                    onExport={handleExportHoldout}
+                    onCancelExport={handleCancelExport}
+                  />
+                </div>
               </div>
             )}
           </>

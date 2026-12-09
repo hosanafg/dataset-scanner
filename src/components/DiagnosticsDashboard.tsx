@@ -124,10 +124,8 @@ export function DiagnosticsDashboard({
                 key={card.key}
                 type="button"
                 onClick={() => onSelectFilter(card.key)}
-                className={`cursor-pointer rounded-xl border border-[var(--glass-btn-border)] px-3.5 py-2.5 text-left backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] ${
-                  isSelected
-                    ? 'bg-[var(--glass-cta-bg)]/35'
-                    : 'bg-[var(--glass-btn-bg)] hover:bg-[var(--glass-btn-hover)]'
+                className={`cursor-pointer px-4 py-3 text-left ${
+                  isSelected ? 'card-brutal-active' : 'card-brutal'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -226,7 +224,7 @@ export function DiagnosticsDashboard({
                       </span>
 
                       {stat.isMinority && (
-                        <span className="group/min relative inline-flex items-center gap-1 rounded-full bg-[#ffb703] px-2 py-0.5 font-display text-[11px] font-bold uppercase text-[#011b29]">
+                        <span className="group/min relative inline-flex items-center gap-1 bg-[var(--cta)] px-2 py-0.5 font-display text-[11px] font-bold uppercase text-[#121417]">
                           <span>Minoritária</span>
                           <Info
                             className="h-3.5 w-3.5 cursor-help"
