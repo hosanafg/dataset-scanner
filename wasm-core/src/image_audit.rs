@@ -92,8 +92,8 @@ pub fn compute_dhash_impl(bytes: &[u8]) -> Result<u64, String> {
     let img = image::load_from_memory(bytes)
         .map_err(|e| format!("Falha ao decodificar imagem: {}", e))?;
 
-    let gray = img.grayscale();
-    let resized = image::imageops::resize(&gray.to_luma8(), 9, 8, FilterType::Triangle);
+    let luma = img.into_luma8();
+    let resized = image::imageops::resize(&luma, 9, 8, FilterType::Triangle);
 
     let mut hash: u64 = 0;
     for y in 0..8u32 {

@@ -26,7 +26,7 @@ struct BkNode {
     children: Vec<(u32, usize)>,
 }
 
-/// BK-Tree compacto para busca rápida de imagens visualmente duplicadas em até 35k itens.
+/// BK-Tree compacto para busca rápida de imagens visualmente duplicadas em até 80k itens.
 pub struct BkTree {
     nodes: Vec<BkNode>,
 }
@@ -71,11 +71,18 @@ impl BkTree {
         }
     }
 
-    pub fn query(&self, hash: u64, max_dist: u32, out: &mut Vec<(usize, u32)>) {
+    pub fn query(
+        &self,
+        hash: u64,
+        max_dist: u32,
+        stack: &mut Vec<usize>,
+        out: &mut Vec<(usize, u32)>,
+    ) {
         if self.nodes.is_empty() {
             return;
         }
-        let mut stack = vec![0usize];
+        stack.clear();
+        stack.push(0);
         while let Some(node_idx) = stack.pop() {
             let node = &self.nodes[node_idx];
             let d = hamming_distance_u64(node.hash, hash);
@@ -97,12 +104,14 @@ impl BkTree {
 
 struct UnionFind {
     parent: Vec<usize>,
+    size: Vec<u32>,
 }
 
 impl UnionFind {
     fn new(n: usize) -> Self {
         Self {
             parent: (0..n).collect(),
+            size: vec![1; n],
         }
     }
 
@@ -115,10 +124,14 @@ impl UnionFind {
     }
 
     fn union(&mut self, a: usize, b: usize) {
-        let ra = self.find(a);
-        let rb = self.find(b);
+        let mut ra = self.find(a);
+        let mut rb = self.find(b);
         if ra != rb {
+            if self.size[ra] < self.size[rb] {
+                std::mem::swap(&mut ra, &mut rb);
+            }
             self.parent[rb] = ra;
+            self.size[ra] = self.size[ra].saturating_add(self.size[rb]);
         }
     }
 }
@@ -139,21 +152,25 @@ pub fn find_duplicate_groups_impl(entries: &[HashEntry], max_distance: u32) -> V
 
     let mut tree = BkTree::with_capacity(n);
     let mut uf = UnionFind::new(n);
-    let mut matches: Vec<(usize, u32)> = Vec::new();
+    let mut stack: Vec<usize> = Vec::with_capacity(256);
+    let mut matches: Vec<(usize, u32)> = Vec::with_capacity(32);
 
     for (local_idx, &(_, hash)) in parsed.iter().enumerate() {
         matches.clear();
-        tree.query(hash, max_distance, &mut matches);
+        tree.query(hash, max_distance, &mut stack, &mut matches);
         for &(other_local_idx, _) in &matches {
             uf.union(local_idx, other_local_idx);
         }
         tree.insert(hash, local_idx);
     }
 
+    // Só aloca clusters para raízes com 2+ membros (evita 70k+ alocações de singletons em 80k imagens)
     let mut clusters: HashMap<usize, Vec<usize>> = HashMap::new();
     for local_idx in 0..n {
         let root = uf.find(local_idx);
-        clusters.entry(root).or_default().push(local_idx);
+        if uf.size[root] > 1 {
+            clusters.entry(root).or_default().push(local_idx);
+        }
     }
 
     let mut groups: Vec<DuplicateGroup> = Vec::new();

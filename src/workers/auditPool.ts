@@ -32,7 +32,8 @@ export class AuditWorkerPool {
       typeof navigator !== 'undefined' && navigator.hardwareConcurrency
         ? navigator.hardwareConcurrency
         : 4;
-    this.workerCount = Math.max(2, Math.min(maxWorkers ?? hw, 12));
+    // Limita a 8 workers simultâneos para conter pico de RAM Wasm em datasets de até 80k imagens (~10 GB)
+    this.workerCount = Math.max(2, Math.min(maxWorkers ?? hw, 8));
   }
 
   private ensureSpawned(): void {
@@ -73,7 +74,19 @@ export class AuditWorkerPool {
 
     let nextBatchIdx = 0;
     let processed = 0;
-    const allRecords: EntryAuditRecord[] = [];
+
+    const recordsById: Record<string, EntryAuditRecord> = {};
+    const corruptedIds: string[] = [];
+    const orphanImageIds: string[] = [];
+    const orphanLabelIds: string[] = [];
+    const unlabeledIds: string[] = [];
+    const multiclassIds: string[] = [];
+    const malformedLabelIds: string[] = [];
+    const hashEntries: HashEntry[] = [];
+
+    const imageCountByClass = new Map<number, number>();
+    const instanceCountByClass = new Map<number, number>();
+    let validPairedCount = 0;
 
     onProgress?.({
       processed: 0,
@@ -89,7 +102,33 @@ export class AuditWorkerPool {
 
         const batch = batches[currentIdx];
         const batchResults = await slot.api.processBatch(batch, computeDhash);
-        allRecords.push(...batchResults);
+
+        for (let i = 0; i < batchResults.length; i++) {
+          const rec = batchResults[i];
+          recordsById[rec.id] = rec;
+
+          if (rec.issues.includes('corrupted')) corruptedIds.push(rec.id);
+          if (rec.issues.includes('orphan_image')) orphanImageIds.push(rec.id);
+          if (rec.issues.includes('orphan_label')) orphanLabelIds.push(rec.id);
+          if (rec.issues.includes('unlabeled')) unlabeledIds.push(rec.id);
+          if (rec.issues.includes('multiclass')) multiclassIds.push(rec.id);
+          if (rec.issues.includes('malformed_label')) malformedLabelIds.push(rec.id);
+
+          if (rec.imageValid && rec.dhashHex) {
+            hashEntries.push({ id: rec.id, dhash_hex: rec.dhashHex });
+          }
+
+          if (rec.hasImage && rec.hasLabel && rec.imageValid) {
+            validPairedCount++;
+          }
+
+          if (rec.labelSummary && rec.labelSummary.class_counts.length > 0) {
+            for (const [cid, count] of rec.labelSummary.class_counts) {
+              imageCountByClass.set(cid, (imageCountByClass.get(cid) ?? 0) + 1);
+              instanceCountByClass.set(cid, (instanceCountByClass.get(cid) ?? 0) + count);
+            }
+          }
+        }
 
         processed += batch.length;
         onProgress?.({
@@ -102,45 +141,6 @@ export class AuditWorkerPool {
     };
 
     await Promise.all(this.slots.map((slot) => runWorkerLoop(slot)));
-
-    const recordsById: Record<string, EntryAuditRecord> = {};
-    const corruptedIds: string[] = [];
-    const orphanImageIds: string[] = [];
-    const orphanLabelIds: string[] = [];
-    const unlabeledIds: string[] = [];
-    const multiclassIds: string[] = [];
-    const malformedLabelIds: string[] = [];
-    const hashEntries: HashEntry[] = [];
-
-    const imageCountByClass = new Map<number, number>();
-    const instanceCountByClass = new Map<number, number>();
-    let validPairedCount = 0;
-
-    for (const rec of allRecords) {
-      recordsById[rec.id] = rec;
-
-      if (rec.issues.includes('corrupted')) corruptedIds.push(rec.id);
-      if (rec.issues.includes('orphan_image')) orphanImageIds.push(rec.id);
-      if (rec.issues.includes('orphan_label')) orphanLabelIds.push(rec.id);
-      if (rec.issues.includes('unlabeled')) unlabeledIds.push(rec.id);
-      if (rec.issues.includes('multiclass')) multiclassIds.push(rec.id);
-      if (rec.issues.includes('malformed_label')) malformedLabelIds.push(rec.id);
-
-      if (rec.imageValid && rec.dhashHex) {
-        hashEntries.push({ id: rec.id, dhash_hex: rec.dhashHex });
-      }
-
-      if (rec.hasImage && rec.hasLabel && rec.imageValid) {
-        validPairedCount++;
-      }
-
-      if (rec.labelSummary && rec.labelSummary.class_counts.length > 0) {
-        for (const [cid, count] of rec.labelSummary.class_counts) {
-          imageCountByClass.set(cid, (imageCountByClass.get(cid) ?? 0) + 1);
-          instanceCountByClass.set(cid, (instanceCountByClass.get(cid) ?? 0) + count);
-        }
-      }
-    }
 
     onProgress?.({
       processed: total,

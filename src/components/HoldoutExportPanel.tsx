@@ -45,6 +45,8 @@ export function HoldoutExportPanel({
 
   const hasDestination = Boolean(config.outputDirHandle || config.exportZip);
   const canExport = !isExporting && hasDestination && plan.eligibleCount > 0;
+  const hasSubfolders =
+    dataset.layout === 'class-folders' || dataset.entries.some((e) => e.id.includes('/'));
 
   const destinationSummary =
     config.outputDirName && config.exportZip
@@ -58,15 +60,10 @@ export function HoldoutExportPanel({
   return (
     <section className="sol-section space-y-6">
       <div className="flex items-center gap-3">
-        <HardDriveDownload className="h-5 w-5 text-[#219ebc]" strokeWidth={1.5} />
-        <div>
-          <p className="font-display text-label-sm uppercase text-on-surface-muted">
-            Módulo 5 — Particionamento & Exportação (RF13 – RF16)
-          </p>
-          <h2 className="text-headline-md text-on-surface-strong">
-            Prévia do Holdout & Exportação em Stream
-          </h2>
-        </div>
+        <HardDriveDownload className="h-5 w-5 shrink-0 text-[#219ebc]" strokeWidth={1.5} />
+        <h2 className="text-headline-md text-on-surface-strong">
+          Prévia do Holdout & Exportação em Stream
+        </h2>
       </div>
 
       {/* Resumo das Partições */}
@@ -78,7 +75,11 @@ export function HoldoutExportPanel({
           <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
             {plan.split.train.length.toLocaleString('pt-BR')} pares
           </p>
-          <p className="text-sm text-on-surface-muted">holdout/images/train + labels/train</p>
+          <p className="text-sm text-on-surface-muted">
+            {hasSubfolders
+              ? 'holdout/images/train/<pasta> + labels/train/<pasta>'
+              : 'holdout/images/train + labels/train'}
+          </p>
         </div>
 
         <div>
@@ -88,7 +89,11 @@ export function HoldoutExportPanel({
           <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
             {plan.split.val.length.toLocaleString('pt-BR')} pares
           </p>
-          <p className="text-sm text-on-surface-muted">holdout/images/val + labels/val</p>
+          <p className="text-sm text-on-surface-muted">
+            {hasSubfolders
+              ? 'holdout/images/val/<pasta> + labels/val/<pasta>'
+              : 'holdout/images/val + labels/val'}
+          </p>
         </div>
 
         <div>
@@ -98,7 +103,11 @@ export function HoldoutExportPanel({
           <p className="mt-1 font-display text-headline-md font-bold text-on-surface-strong">
             {plan.split.test.length.toLocaleString('pt-BR')} pares
           </p>
-          <p className="text-sm text-on-surface-muted">holdout/images/test + labels/test</p>
+          <p className="text-sm text-on-surface-muted">
+            {hasSubfolders
+              ? 'holdout/images/test/<pasta> + labels/test/<pasta>'
+              : 'holdout/images/test + labels/test'}
+          </p>
         </div>
 
         <div>

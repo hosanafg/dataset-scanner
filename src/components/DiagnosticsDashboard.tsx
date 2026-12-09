@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownWideNarrow,
+  ArrowUpDown,
+  ArrowUpNarrowWide,
   BarChart3,
   CheckCircle2,
   Copy,
@@ -9,9 +12,10 @@ import {
   Info,
   Layers,
   Tag,
+  Trash2,
   X,
 } from 'lucide-react';
-import type { AuditReport } from '../types/dataset';
+import type { AuditReport, IoMode } from '../types/dataset';
 
 export type ConflictFilterTab =
   | 'all_images'
@@ -22,21 +26,78 @@ export type ConflictFilterTab =
   | 'duplicates'
   | 'multiclass';
 
+type ClassSortBy = 'classId' | 'alphabetical' | 'count';
+type SortDirection = 'asc' | 'desc';
+
 interface DiagnosticsDashboardProps {
   report: AuditReport;
+  ioMode: IoMode;
   activeFilter: ConflictFilterTab;
   onSelectFilter: (tab: ConflictFilterTab) => void;
+  isDeletingAllDuplicates: boolean;
+  onDeleteAllDuplicates: (duplicateIds: string[]) => Promise<void>;
 }
 
 export function DiagnosticsDashboard({
   report,
+  ioMode,
   activeFilter,
   onSelectFilter,
+  isDeletingAllDuplicates,
+  onDeleteAllDuplicates,
 }: DiagnosticsDashboardProps) {
   const [showRatioOverlay, setShowRatioOverlay] = useState(false);
+  const [showDeleteAllDuplicatesModal, setShowDeleteAllDuplicatesModal] = useState(false);
+  const [classSortBy, setClassSortBy] = useState<ClassSortBy>('classId');
+  const [classSortDir, setClassSortDir] = useState<SortDirection>('asc');
 
   const orphanTotal = report.orphanImageIds.length + report.orphanLabelIds.length;
   const maxClassImages = Math.max(1, ...report.classStats.map((c) => c.imageCount));
+
+  const removableDuplicateIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const group of report.duplicateGroups) {
+      for (const memberId of group.member_ids) {
+        if (memberId !== group.representative_id) {
+          ids.add(memberId);
+        }
+      }
+    }
+    return Array.from(ids);
+  }, [report.duplicateGroups]);
+
+  const sortedClassStats = useMemo(() => {
+    const list = [...report.classStats];
+    const dir = classSortDir === 'asc' ? 1 : -1;
+
+    list.sort((a, b) => {
+      if (classSortBy === 'alphabetical') {
+        const cmp = a.className.localeCompare(b.className, 'pt-BR', { sensitivity: 'base' });
+        return cmp !== 0 ? cmp * dir : (a.classId - b.classId) * dir;
+      }
+      if (classSortBy === 'count') {
+        const cmp = a.imageCount - b.imageCount;
+        return cmp !== 0 ? cmp * dir : a.classId - b.classId;
+      }
+      return (a.classId - b.classId) * dir;
+    });
+
+    return list;
+  }, [report.classStats, classSortBy, classSortDir]);
+
+  const handleSelectSortBy = (nextSort: ClassSortBy) => {
+    if (classSortBy === nextSort) {
+      setClassSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setClassSortBy(nextSort);
+      setClassSortDir('asc');
+    }
+  };
+
+  const handleConfirmDeleteAllDuplicates = async () => {
+    await onDeleteAllDuplicates(removableDuplicateIds);
+    setShowDeleteAllDuplicatesModal(false);
+  };
 
   const metricCards: Array<{
     key: ConflictFilterTab;
@@ -90,19 +151,14 @@ export function DiagnosticsDashboard({
 
   return (
     <>
-      {/* Módulo 3 — Diagnóstico */}
+      {/* Diagnóstico */}
       <section className="sol-section space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-accent-green" strokeWidth={1.5} />
-            <div>
-              <p className="font-display text-label-sm uppercase text-on-surface-muted">
-                Módulo 3 — Auditoria de Qualidade (RF07 – RF10)
-              </p>
-              <h2 className="text-headline-md text-on-surface-strong">
-                Relatório de Diagnóstico ({(report.elapsedMs / 1000).toFixed(2)}s)
-              </h2>
-            </div>
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-accent-green" strokeWidth={1.5} />
+            <h2 className="text-headline-md text-on-surface-strong">
+              Relatório de Diagnóstico ({(report.elapsedMs / 1000).toFixed(2)}s)
+            </h2>
           </div>
 
           <p className="text-sm text-on-surface-muted">
@@ -184,23 +240,112 @@ export function DiagnosticsDashboard({
           )}
         </div>
 
-        {/* Alerta de Desbalanceamento Severo (sem fundo vermelho) */}
-        {report.hasSevereImbalance && (
-          <div className="flex items-start gap-3">
-            <AlertTriangle
-              className="mt-1 h-5 w-5 shrink-0 text-[#fb8500]"
-              strokeWidth={1.5}
-            />
-            <div>
-              <p className="font-display font-bold text-on-surface-strong">
-                Desbalanceamento Severo Detectado (CA-11)
-              </p>
-              <p className="text-sm text-on-surface-muted">
-                Disparidade acentuada ({report.imbalanceRatio}x) entre a classe majoritária e as
-                classes minoritárias destacadas abaixo. Recomenda-se o{' '}
-                <strong className="text-on-surface-strong">Split estratificado por classe</strong>.
-              </p>
-            </div>
+        {/* Alerta de Desbalanceamento Severo + Botão de Excluir Todas as Duplicadas */}
+        {(report.hasSevereImbalance || removableDuplicateIds.length > 0) && (
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            {report.hasSevereImbalance ? (
+              <div className="flex max-w-2xl items-start gap-3">
+                <AlertTriangle
+                  className="mt-1 h-5 w-5 shrink-0 text-[#fb8500]"
+                  strokeWidth={1.5}
+                />
+                <div>
+                  <p className="font-display font-bold text-on-surface-strong">
+                    Desbalanceamento Severo Detectado (CA-11)
+                  </p>
+                  <p className="text-sm text-on-surface-muted">
+                    Disparidade acentuada ({report.imbalanceRatio}x) entre a classe majoritária e as
+                    classes minoritárias destacadas abaixo.
+                    <br className="hidden sm:inline" /> Recomenda-se o{' '}
+                    <strong className="text-on-surface-strong">
+                      Split estratificado por classe
+                    </strong>
+                    .
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div />
+            )}
+
+            {removableDuplicateIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(true)}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-danger h-auto shrink-0 gap-2 px-4 py-2 text-sm normal-case tracking-normal"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>
+                  {isDeletingAllDuplicates
+                    ? 'Excluindo duplicadas...'
+                    : `Excluir todas as duplicadas (${removableDuplicateIds.length.toLocaleString('pt-BR')})`}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Controles de Ordenação das Classes */}
+        {report.classStats.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 inline-flex items-center gap-1.5 font-display text-xs font-bold uppercase text-on-surface-muted">
+              <ArrowUpDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Ordenar:</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleSelectSortBy('classId')}
+              className={classSortBy === 'classId' ? 'glass-pill-btn-active' : 'glass-pill-btn'}
+            >
+              Nº da classe
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectSortBy('alphabetical')}
+              className={
+                classSortBy === 'alphabetical' ? 'glass-pill-btn-active' : 'glass-pill-btn'
+              }
+            >
+              Alfabética
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectSortBy('count')}
+              className={classSortBy === 'count' ? 'glass-pill-btn-active' : 'glass-pill-btn'}
+            >
+              Minoritária / Qtd.
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setClassSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              className="glass-pill-btn gap-1.5"
+              aria-label={
+                classSortDir === 'asc'
+                  ? 'Alterar para ordem decrescente'
+                  : 'Alterar para ordem crescente'
+              }
+            >
+              {classSortDir === 'asc' ? (
+                <>
+                  <ArrowUpNarrowWide className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>
+                    {classSortBy === 'count' ? 'Crescente (Minoritárias)' : 'Crescente'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ArrowDownWideNarrow className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>
+                    {classSortBy === 'count' ? 'Decrescente (Majoritárias)' : 'Decrescente'}
+                  </span>
+                </>
+              )}
+            </button>
           </div>
         )}
 
@@ -210,7 +355,7 @@ export function DiagnosticsDashboard({
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-x-12 gap-y-5 md:grid-cols-2">
-            {report.classStats.map((stat) => {
+            {sortedClassStats.map((stat) => {
               const barWidth = Math.max(4, Math.round((stat.imageCount / maxClassImages) * 100));
               return (
                 <div key={stat.classId} className="space-y-1.5">
@@ -334,6 +479,92 @@ export function DiagnosticsDashboard({
                 className="sol-btn-primary"
               >
                 Entendi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação para Excluir Todas as Duplicadas */}
+      {showDeleteAllDuplicatesModal && (
+        <div
+          className="glass-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !isDeletingAllDuplicates && setShowDeleteAllDuplicatesModal(false)}
+        >
+          <div
+            className="sol-modal w-full max-w-md space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Trash2 className="h-5 w-5 text-[#fb8500]" strokeWidth={1.5} />
+                <div>
+                  <p className="font-display text-label-sm uppercase text-accent-orange">
+                    Exclusão em Lote
+                  </p>
+                  <h3 className="text-body-lg font-bold text-on-surface-strong">
+                    Excluir todas as duplicadas?
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(false)}
+                disabled={isDeletingAllDuplicates}
+                className="rounded-full p-1.5 text-on-surface-muted transition hover:bg-[var(--glass-hover-bg)] hover:text-on-surface-strong"
+                aria-label="Fechar confirmação"
+              >
+                <X className="h-5 w-5" strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <div className="flex items-start gap-2.5 text-accent-orange">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <p>
+                  <strong>Esta alteração não poderá ser desfeita.</strong>{' '}
+                  {ioMode === 'fs-access'
+                    ? 'Todas as imagens duplicadas e suas respectivas labels .txt serão excluídas permanentemente do seu disco.'
+                    : 'Todas as imagens duplicadas e suas respectivas labels .txt serão removidas da sessão atual.'}
+                </p>
+              </div>
+
+              <p className="text-on-surface-muted">
+                Serão excluídas{' '}
+                <strong className="text-on-surface-strong">
+                  {removableDuplicateIds.length.toLocaleString('pt-BR')}
+                </strong>{' '}
+                cópia(s) duplicada(s) em{' '}
+                <strong className="text-on-surface-strong">
+                  {report.duplicateGroups.length.toLocaleString('pt-BR')}
+                </strong>{' '}
+                grupo(s), mantendo 1 imagem original por grupo.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(false)}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-ghost"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteAllDuplicates}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-danger h-11 px-5"
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                <span>
+                  {isDeletingAllDuplicates
+                    ? 'Excluindo...'
+                    : `Excluir ${removableDuplicateIds.length.toLocaleString('pt-BR')} duplicadas`}
+                </span>
               </button>
             </div>
           </div>

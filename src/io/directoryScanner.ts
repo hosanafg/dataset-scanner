@@ -8,6 +8,10 @@ import {
 } from '../types/dataset';
 import { parseClassesTxt, parseDataYaml } from './classMetadata';
 
+export const MAX_DATASET_IMAGES = 80_000;
+/** ~10 GB com margem operacional (~10.5 GiB) para datasets grandes no navegador. */
+export const MAX_DATASET_BYTES = Math.round(10.5 * 1024 * 1024 * 1024);
+
 export class DatasetStructureError extends Error {
   constructor(message: string) {
     super(message);
@@ -116,18 +120,22 @@ function mergePairs(
  * Abre o seletor nativo de diretório (File System Access API — RF01) e mapeia
  * os ponteiros dos arquivos sem carregar seus conteúdos em RAM.
  */
-export async function pickAndScanDirectory(): Promise<ScannedDataset> {
+export async function pickAndScanDirectory(
+  onScanStart?: () => void
+): Promise<ScannedDataset> {
   if (!supportsFileSystemAccess() || !window.showDirectoryPicker) {
     throw new Error('File System Access API não suportada neste navegador.');
   }
 
   const rootHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+  onScanStart?.();
   return scanDirectoryHandle(rootHandle);
 }
 
 export async function scanDirectoryHandle(
   rootHandle: FileSystemDirectoryHandle
 ): Promise<ScannedDataset> {
+  const startTime = performance.now();
   const topDirs = new Map<string, FileSystemDirectoryHandle>();
   for await (const [name, handle] of rootHandle.entries()) {
     if (handle.kind === 'directory') {
@@ -223,6 +231,12 @@ export async function scanDirectoryHandle(
     if (e.labelRef) totalLabels++;
   }
 
+  if (totalImages > MAX_DATASET_IMAGES) {
+    throw new DatasetStructureError(
+      `Limite excedido: o dataset contém ${totalImages.toLocaleString('pt-BR')} imagens (máximo suportado: ${MAX_DATASET_IMAGES.toLocaleString('pt-BR')} imagens / ~10 GB).`
+    );
+  }
+
   return {
     rootName: rootHandle.name,
     ioMode: 'fs-access',
@@ -234,6 +248,7 @@ export async function scanDirectoryHandle(
     totalLabels,
     metadataFile,
     classNames,
+    scanElapsedMs: performance.now() - startTime,
   };
 }
 
@@ -241,6 +256,7 @@ export async function scanDirectoryHandle(
  * Fallback de leitura para Firefox/Safari via `<input webkitdirectory>` (RNF02).
  */
 export async function scanFileList(fileList: FileList | File[]): Promise<ScannedDataset> {
+  const startTime = performance.now();
   const files = Array.from(fileList);
   if (files.length === 0) {
     throw new DatasetStructureError('Nenhum arquivo encontrado na pasta selecionada.');
@@ -417,9 +433,29 @@ export async function scanFileList(fileList: FileList | File[]): Promise<Scanned
   const entries = Array.from(entriesMap.values()).sort((a, b) => a.id.localeCompare(b.id));
   let totalImages = 0;
   let totalLabels = 0;
+  let totalBytes = 0;
   for (const e of entries) {
-    if (e.imageRef) totalImages++;
-    if (e.labelRef) totalLabels++;
+    if (e.imageRef) {
+      totalImages++;
+      totalBytes += e.imageRef.size ?? 0;
+    }
+    if (e.labelRef) {
+      totalLabels++;
+      totalBytes += e.labelRef.size ?? 0;
+    }
+  }
+
+  if (totalImages > MAX_DATASET_IMAGES) {
+    throw new DatasetStructureError(
+      `Limite excedido: o dataset contém ${totalImages.toLocaleString('pt-BR')} imagens (máximo suportado: ${MAX_DATASET_IMAGES.toLocaleString('pt-BR')} imagens / ~10 GB).`
+    );
+  }
+
+  if (totalBytes > MAX_DATASET_BYTES) {
+    const sizeGb = (totalBytes / (1024 * 1024 * 1024)).toFixed(2);
+    throw new DatasetStructureError(
+      `Limite de tamanho excedido: o dataset possui ${sizeGb} GB (máximo suportado: ~10 GB / ${MAX_DATASET_IMAGES.toLocaleString('pt-BR')} imagens).`
+    );
   }
 
   return {
@@ -433,5 +469,6 @@ export async function scanFileList(fileList: FileList | File[]): Promise<Scanned
     totalLabels,
     metadataFile,
     classNames,
+    scanElapsedMs: performance.now() - startTime,
   };
 }

@@ -3,10 +3,12 @@ import {
   AlertCircle,
   ArrowDown,
   CheckCircle2,
+  Clock,
   FileText,
   FolderOpen,
   Github,
   Info,
+  KeyRound,
   Moon,
   Sun,
   X,
@@ -39,6 +41,7 @@ import {
   supportsFileSystemAccess,
 } from './io/directoryScanner';
 import {
+  deleteEntriesAndLabels,
   deleteEntryAndLabel,
   editEntryClass,
   recomputeAuditReport,
@@ -51,6 +54,11 @@ import {
   type ExportResult,
   type HoldoutPlan,
 } from './io/holdoutExporter';
+import {
+  clearPersistedSession,
+  loadPersistedSession,
+  savePersistedSession,
+} from './io/sessionPersistence';
 import type {
   AuditProgress,
   AuditReport,
@@ -69,12 +77,21 @@ interface FeedbackToast {
 
 const GITHUB_REPO_URL = 'https://github.com/hosanafg/dataset-scanner';
 
+function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)}s`;
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = ((ms % 60_000) / 1000).toFixed(1);
+  return `${minutes}m ${seconds}s`;
+}
+
 export default function App() {
   const fsAccessSupported = supportsFileSystemAccess();
   const fallbackInputRef = useRef<HTMLInputElement | null>(null);
   const classesFileInputRef = useRef<HTMLInputElement | null>(null);
   const poolRef = useRef<AuditWorkerPool | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  const hasHydratedSessionRef = useRef(false);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'light';
@@ -92,6 +109,19 @@ export default function App() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [toast, setToast] = useState<FeedbackToast | null>(null);
   const [isScanningDir, setIsScanningDir] = useState(false);
+  const [scanStartedAt, setScanStartedAt] = useState<number | null>(null);
+  const [scanLiveElapsedMs, setScanLiveElapsedMs] = useState<number>(0);
+
+  useEffect(() => {
+    if (scanStartedAt === null) {
+      setScanLiveElapsedMs(0);
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      setScanLiveElapsedMs(performance.now() - scanStartedAt);
+    }, 100);
+    return () => window.clearInterval(intervalId);
+  }, [scanStartedAt]);
 
   const [config, setConfig] = useState<HoldoutConfig>({
     mode: 'stratified',
@@ -123,11 +153,14 @@ export default function App() {
     record: EntryAuditRecord;
   } | null>(null);
   const [isDeletingEntry, setIsDeletingEntry] = useState(false);
+  const [isDeletingAllDuplicates, setIsDeletingAllDuplicates] = useState(false);
 
   const [holdoutPlan, setHoldoutPlan] = useState<HoldoutPlan | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  const [needsFolderPermission, setNeedsFolderPermission] = useState(false);
+  const [restoredFromSession, setRestoredFromSession] = useState(false);
 
   const showToast = (kind: 'success' | 'error', title: string, message: string) => {
     const id = Date.now();
@@ -143,6 +176,144 @@ export default function App() {
       exportAbortRef.current?.abort();
     };
   }, []);
+
+  // Restaura sessão persistida no IndexedDB caso a aba tenha sido recarregada/descartada após inatividade
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const saved = await loadPersistedSession();
+      if (cancelled) return;
+
+      if (saved && saved.dataset) {
+        setDataset(saved.dataset);
+        setAuditReport(saved.auditReport ?? null);
+        if (saved.config) {
+          setConfig(saved.config);
+        }
+        if (saved.activeConflictFilter) {
+          setActiveConflictFilter(saved.activeConflictFilter);
+        }
+        if (typeof saved.includeUnlabeledInSplit === 'boolean') {
+          setIncludeUnlabeledInSplit(saved.includeUnlabeledInSplit);
+        }
+        setRestoredFromSession(true);
+
+        if (saved.dataset.ioMode === 'fs-access' && saved.dataset.rootHandle?.queryPermission) {
+          try {
+            const perm = await saved.dataset.rootHandle.queryPermission({ mode: 'readwrite' });
+            if (!cancelled && perm !== 'granted') {
+              setNeedsFolderPermission(true);
+            }
+          } catch {
+            if (!cancelled) setNeedsFolderPermission(true);
+          }
+        }
+      }
+
+      hasHydratedSessionRef.current = true;
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Salva automaticamente a sessão no IndexedDB (debounce + ao ocultar aba)
+  useEffect(() => {
+    if (!hasHydratedSessionRef.current || !dataset) return;
+
+    const persistNow = () => {
+      void savePersistedSession({
+        dataset,
+        auditReport,
+        config,
+        activeConflictFilter,
+        includeUnlabeledInSplit,
+        savedAt: Date.now(),
+      });
+    };
+
+    const timer = window.setTimeout(persistNow, 400);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        persistNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [dataset, auditReport, config, activeConflictFilter, includeUnlabeledInSplit]);
+
+  // Mantém um Web Lock leve enquanto houver dataset carregado para desencorajar o descarte da aba por inatividade
+  useEffect(() => {
+    if (!dataset || typeof navigator === 'undefined' || !('locks' in navigator)) return;
+
+    let releaseLock: (() => void) | null = null;
+    const holdPromise = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    navigator.locks
+      .request('dataset-scanner-active-session', { mode: 'shared' }, () => holdPromise)
+      .catch(() => {
+        // Ignora se bloqueado pelo ambiente
+      });
+
+    return () => {
+      releaseLock?.();
+    };
+  }, [dataset !== null]);
+
+  const handleReactivateFolderPermission = async () => {
+    if (!dataset?.rootHandle?.requestPermission) {
+      setNeedsFolderPermission(false);
+      return;
+    }
+    try {
+      const perm = await dataset.rootHandle.requestPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        if (config.outputDirHandle?.requestPermission) {
+          try {
+            await config.outputDirHandle.requestPermission({ mode: 'readwrite' });
+          } catch {
+            // Usuário pode reativar pasta de saída depois
+          }
+        }
+        setNeedsFolderPermission(false);
+        showToast(
+          'success',
+          'Acesso reativado',
+          `Permissão da pasta "${dataset.rootName}" restaurada com sucesso.`
+        );
+      } else {
+        showToast(
+          'error',
+          'Permissão não concedida',
+          'Conceda o acesso à pasta local para visualizar imagens, editar labels ou exportar.'
+        );
+      }
+    } catch (err) {
+      showToast(
+        'error',
+        'Erro ao reativar permissão',
+        err instanceof Error ? err.message : 'Não foi possível restaurar o acesso à pasta.'
+      );
+    }
+  };
+
+  const handleClearPersistedSession = async () => {
+    await clearPersistedSession();
+    setDataset(null);
+    setAuditReport(null);
+    setHoldoutPlan(null);
+    setExportResult(null);
+    setProgress(null);
+    setNeedsFolderPermission(false);
+    setRestoredFromSession(false);
+  };
 
   useEffect(() => {
     if (!dataset || !auditReport) {
@@ -233,13 +404,22 @@ export default function App() {
 
     setIsScanningDir(true);
     try {
-      const scanned = await pickAndScanDirectory();
+      const scanned = await pickAndScanDirectory(() => {
+        setScanStartedAt(performance.now());
+      });
       setDataset(scanned);
       setAuditReport(null);
       setHoldoutPlan(null);
       setExportResult(null);
       setProgress(null);
+      setNeedsFolderPermission(false);
+      setRestoredFromSession(false);
       setActiveConflictFilter('all_conflicts');
+      showToast(
+        'success',
+        'Pasta carregada com sucesso',
+        `${scanned.totalImages.toLocaleString('pt-BR')} imagens e ${scanned.totalLabels.toLocaleString('pt-BR')} labels mapeadas em ${formatDurationMs(scanned.scanElapsedMs)}.`
+      );
       setTimeout(scrollToWorkspace, 120);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -251,6 +431,7 @@ export default function App() {
         setScanError(err instanceof Error ? err.message : 'Erro ao ler o diretório.');
       }
     } finally {
+      setScanStartedAt(null);
       setIsScanningDir(false);
     }
   };
@@ -261,6 +442,7 @@ export default function App() {
 
     setScanError(null);
     setIsScanningDir(true);
+    setScanStartedAt(performance.now());
     try {
       const scanned = await scanFileList(files);
       setDataset(scanned);
@@ -268,13 +450,21 @@ export default function App() {
       setHoldoutPlan(null);
       setExportResult(null);
       setProgress(null);
+      setNeedsFolderPermission(false);
+      setRestoredFromSession(false);
       setActiveConflictFilter('all_conflicts');
+      showToast(
+        'success',
+        'Pasta carregada com sucesso',
+        `${scanned.totalImages.toLocaleString('pt-BR')} imagens e ${scanned.totalLabels.toLocaleString('pt-BR')} labels mapeadas em ${formatDurationMs(scanned.scanElapsedMs)}.`
+      );
       setTimeout(scrollToWorkspace, 120);
     } catch (err) {
       setDataset(null);
       setAuditReport(null);
       setScanError(err instanceof Error ? err.message : 'Erro ao validar a pasta selecionada.');
     } finally {
+      setScanStartedAt(null);
       setIsScanningDir(false);
       e.target.value = '';
     }
@@ -432,6 +622,113 @@ export default function App() {
       );
     } finally {
       setIsDeletingEntry(false);
+    }
+  };
+
+  const handleDeleteDuplicateFromModal = async (duplicateEntry: DatasetEntry) => {
+    if (!dataset || !auditReport) return;
+    setIsDeletingEntry(true);
+    try {
+      const res = await deleteEntryAndLabel(dataset, duplicateEntry);
+
+      const nextEntries = dataset.entries.filter((item) => item.id !== duplicateEntry.id);
+      const nextDataset: ScannedDataset = {
+        ...dataset,
+        entries: nextEntries,
+        totalImages: nextEntries.filter((e) => e.imageRef !== null).length,
+        totalLabels: nextEntries.filter((e) => e.labelRef !== null).length,
+      };
+      const nextReport = recomputeAuditReport(nextDataset, auditReport, {
+        type: 'delete',
+        id: duplicateEntry.id,
+      });
+
+      setDataset(nextDataset);
+      setAuditReport(nextReport);
+
+      if (editTarget?.entry.id === duplicateEntry.id) {
+        setEditTarget(null);
+      } else if (editTarget) {
+        const refreshedRecord = nextReport.recordsById[editTarget.entry.id];
+        if (refreshedRecord) {
+          setEditTarget({ entry: editTarget.entry, record: refreshedRecord });
+        } else {
+          setEditTarget(null);
+        }
+      }
+
+      const deletedItems = [res.deletedImageName, res.deletedLabelName]
+        .filter(Boolean)
+        .join(' e ');
+      showToast(
+        'success',
+        'Duplicada excluída',
+        `Removido(s) ${deletedItems}${res.persistedToDisk ? ' do disco.' : ' da sessão.'}`
+      );
+    } catch (err) {
+      showToast(
+        'error',
+        'Falha ao excluir duplicada',
+        err instanceof Error ? err.message : 'Erro inesperado ao tentar remover os arquivos.'
+      );
+    } finally {
+      setIsDeletingEntry(false);
+    }
+  };
+
+  const handleDeleteAllDuplicates = async (duplicateIds: string[]) => {
+    if (!dataset || !auditReport || duplicateIds.length === 0) return;
+    setIsDeletingAllDuplicates(true);
+    try {
+      const idSet = new Set(duplicateIds);
+      const targetEntries = dataset.entries.filter((item) => idSet.has(item.id));
+      const res = await deleteEntriesAndLabels(dataset, targetEntries);
+
+      if (res.deletedIds.length > 0) {
+        const deletedSet = new Set(res.deletedIds);
+        const nextEntries = dataset.entries.filter((item) => !deletedSet.has(item.id));
+        const nextDataset: ScannedDataset = {
+          ...dataset,
+          entries: nextEntries,
+          totalImages: nextEntries.filter((e) => e.imageRef !== null).length,
+          totalLabels: nextEntries.filter((e) => e.labelRef !== null).length,
+        };
+        const nextReport = recomputeAuditReport(nextDataset, auditReport, {
+          type: 'delete_many',
+          ids: res.deletedIds,
+        });
+
+        setDataset(nextDataset);
+        setAuditReport(nextReport);
+
+        if (editTarget && deletedSet.has(editTarget.entry.id)) {
+          setEditTarget(null);
+        }
+      }
+
+      if (res.failedCount > 0) {
+        showToast(
+          'error',
+          'Exclusão parcial de duplicadas',
+          `${res.deletedIds.length.toLocaleString('pt-BR')} duplicada(s) excluída(s), mas ${res.failedCount.toLocaleString('pt-BR')} falharam.`
+        );
+      } else {
+        showToast(
+          'success',
+          'Duplicadas excluídas em lote',
+          `${res.deletedIds.length.toLocaleString('pt-BR')} imagem(ns) duplicada(s) e labels removidas${
+            res.persistedToDisk ? ' do disco.' : ' da sessão.'
+          }`
+        );
+      }
+    } catch (err) {
+      showToast(
+        'error',
+        'Falha ao excluir duplicadas',
+        err instanceof Error ? err.message : 'Erro inesperado durante a exclusão em lote.'
+      );
+    } finally {
+      setIsDeletingAllDuplicates(false);
     }
   };
 
@@ -620,7 +917,7 @@ export default function App() {
                 </h1>
 
                 <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-on-surface-muted">
-                  100% Local &nbsp;·&nbsp; Até 35.000 imagens &nbsp;·&nbsp; Zero upload
+                  100% Local &nbsp;·&nbsp; Até 80.000 imagens (~10 GB) &nbsp;·&nbsp; Zero upload
                 </p>
               </div>
             </div>
@@ -661,6 +958,77 @@ export default function App() {
           </div>
         )}
 
+        {/* Aviso de Sessão Restaurada / Reativação de Permissão de Pasta Local */}
+        {dataset && (needsFolderPermission || restoredFromSession) && (
+          <section className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-6 lg:grid-cols-[160px_1fr] lg:gap-12">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+              Sessão
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[#ea6a12]" strokeWidth={1.5} />
+                <div>
+                  <p className="font-display font-bold text-on-surface-strong">
+                    {needsFolderPermission
+                      ? 'Sessão restaurada — reative o acesso à pasta local'
+                      : 'Sessão restaurada automaticamente'}
+                  </p>
+                  <p className="text-xs text-on-surface-muted">
+                    {needsFolderPermission
+                      ? `Os dados da auditoria de "${dataset.rootName}" foram preservados. Clique ao lado para reautorizar a leitura/gravação dos arquivos.`
+                      : `Os dados de "${dataset.rootName}" foram mantidos automaticamente em armazenamento local do navegador.`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {needsFolderPermission && (
+                  <button
+                    type="button"
+                    onClick={handleReactivateFolderPermission}
+                    className="sol-btn-primary h-10 px-4 text-xs"
+                  >
+                    <KeyRound className="h-4 w-4" strokeWidth={1.5} />
+                    <span>Reativar acesso à pasta</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleClearPersistedSession}
+                  className="sol-btn-ghost h-10 px-4 text-xs"
+                >
+                  Limpar sessão
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Progresso da Indexação da Pasta em Tempo Real */}
+        {scanStartedAt !== null && (
+          <section className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-10 lg:grid-cols-[160px_1fr] lg:gap-12">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-on-surface-muted">
+              Indexação
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Clock className="h-5 w-5 animate-pulse text-[#ea6a12]" strokeWidth={1.5} />
+                <div>
+                  <p className="font-display font-bold text-on-surface-strong">
+                    Processando pasta do dataset...
+                  </p>
+                  <p className="text-xs text-on-surface-muted">
+                    Mapeando ponteiros de imagens e labels no disco local.
+                  </p>
+                </div>
+              </div>
+              <span className="font-display text-headline-md font-bold tabular-nums text-on-surface-strong">
+                {formatDurationMs(scanLiveElapsedMs)}
+              </span>
+            </div>
+          </section>
+        )}
+
         {/* 01 · Ficha Técnica do Dataset Carregado */}
         {dataset && (
           <section className="grid grid-cols-1 gap-6 border-t border-[var(--hairline)] py-12 lg:grid-cols-[160px_1fr] lg:gap-12">
@@ -673,7 +1041,7 @@ export default function App() {
               </p>
             </div>
 
-            <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
                   Pasta Raiz
@@ -720,6 +1088,17 @@ export default function App() {
                 <p className="mt-1 text-xs tabular-nums text-on-surface-muted">
                   {Object.keys(dataset.classNames).length} classes mapeadas
                 </p>
+              </div>
+
+              <div>
+                <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface-muted">
+                  <Clock className="h-3.5 w-3.5 text-[#ea6a12]" strokeWidth={1.5} />
+                  <span>Tempo de Processamento</span>
+                </p>
+                <p className="mt-1.5 font-display text-headline-md font-bold tabular-nums text-on-surface-strong">
+                  {formatDurationMs(dataset.scanElapsedMs)}
+                </p>
+                <p className="mt-1 text-xs text-on-surface-muted">Indexação da pasta local</p>
               </div>
             </div>
           </section>
@@ -789,8 +1168,11 @@ export default function App() {
               <div>
                 <DiagnosticsDashboard
                   report={auditReport}
+                  ioMode={dataset.ioMode}
                   activeFilter={activeConflictFilter}
                   onSelectFilter={setActiveConflictFilter}
+                  isDeletingAllDuplicates={isDeletingAllDuplicates}
+                  onDeleteAllDuplicates={handleDeleteAllDuplicates}
                 />
               </div>
             </div>
@@ -862,16 +1244,19 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modal 1: Editar Classe */}
+      {/* Modal 1: Overlay de Visualização + Editar Classe */}
       {dataset && auditReport && editTarget && (
         <EditClassModal
+          key={editTarget.entry.id}
           dataset={dataset}
           report={auditReport}
           entry={editTarget.entry}
           record={editTarget.record}
           isSaving={isSavingEdit}
-          onClose={() => !isSavingEdit && setEditTarget(null)}
+          isDeletingDuplicate={isDeletingEntry}
+          onClose={() => !isSavingEdit && !isDeletingEntry && setEditTarget(null)}
           onConfirm={handleConfirmEditClass}
+          onDeleteDuplicate={handleDeleteDuplicateFromModal}
         />
       )}
 

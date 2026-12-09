@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { CheckCircle2, Filter, Pencil, Search, Tag, Trash2 } from 'lucide-react';
+import { CheckCircle2, Filter, Images, Pencil, Search, Tag, Trash2 } from 'lucide-react';
 import { resolveClassName } from '../io/classMetadata';
 import type {
   AuditReport,
@@ -151,10 +151,8 @@ export function ConflictGallery({
   return (
     <section className="sol-section space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p className="font-display text-label-sm uppercase text-on-surface-muted">
-            Módulo 4 — Galeria Virtualizada & Saneamento (RF11 / RF12 / RNF04)
-          </p>
+        <div className="flex items-center gap-3">
+          <Images className="h-5 w-5 shrink-0 text-[#219ebc]" strokeWidth={1.5} />
           <h3 className="text-headline-md text-on-surface-strong">
             Inspeção, Edição de Classe & Exclusão ({filteredIds.length.toLocaleString('pt-BR')}{' '}
             itens)
@@ -265,6 +263,7 @@ export function ConflictGallery({
                             imageRef={entry.imageRef}
                             isValid={rec.imageValid}
                             alt={entry.imageRef?.name ?? entry.id}
+                            onClick={() => onRequestEditClass(entry, rec)}
                           />
 
                           {/* Classe Atribuída + Ícones Expansíveis (Editar / Excluir) */}

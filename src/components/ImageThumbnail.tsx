@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileWarning, ImageOff } from 'lucide-react';
+import { FileWarning, ImageOff, ZoomIn } from 'lucide-react';
 import type { FileRef } from '../types/dataset';
 
 interface ImageThumbnailProps {
   imageRef: FileRef | null;
   isValid: boolean;
   alt: string;
+  onClick?: () => void;
 }
 
-export function ImageThumbnail({ imageRef, isValid, alt }: ImageThumbnailProps) {
+export function ImageThumbnail({ imageRef, isValid, alt, onClick }: ImageThumbnailProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>(() =>
     imageRef && isValid ? 'loading' : 'unavailable'
@@ -63,7 +64,14 @@ export function ImageThumbnail({ imageRef, isValid, alt }: ImageThumbnailProps) 
 
   if (!imageRef || !isValid || status === 'unavailable') {
     return (
-      <div className="flex h-36 w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-alt text-on-surface-muted">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={!onClick}
+        className={`flex h-36 w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-alt text-on-surface-muted transition ${
+          onClick ? 'cursor-pointer hover:ring-2 hover:ring-[#219ebc]/60' : ''
+        }`}
+      >
         {!imageRef ? (
           <>
             <FileWarning className="h-6 w-6 text-accent-amber" strokeWidth={1.5} />
@@ -75,22 +83,38 @@ export function ImageThumbnail({ imageRef, isValid, alt }: ImageThumbnailProps) 
             <span className="text-label-sm uppercase text-accent-red">Ilegível</span>
           </>
         )}
-      </div>
+      </button>
     );
   }
 
   return (
-    <div className="relative flex h-36 w-full items-center justify-center overflow-hidden rounded-lg bg-surface-alt">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      aria-label={onClick ? `Visualizar e editar ${alt}` : alt}
+      className={`group/thumb relative flex h-36 w-full items-center justify-center overflow-hidden rounded-lg bg-surface-alt transition ${
+        onClick ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#219ebc]' : ''
+      }`}
+    >
       {status === 'loading' && (
         <div className="absolute inset-0 animate-pulse bg-on-surface/5" aria-hidden="true" />
       )}
       <canvas
         ref={canvasRef}
         aria-label={alt}
-        className={`max-h-full max-w-full object-contain transition-opacity duration-150 ${
+        className={`max-h-full max-w-full object-contain transition duration-200 ${
           status === 'ready' ? 'opacity-100' : 'opacity-0'
-        }`}
+        } ${onClick ? 'group-hover/thumb:scale-[1.03]' : ''}`}
       />
-    </div>
+      {onClick && status === 'ready' && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--glass-btn-border)] bg-[var(--glass-tooltip-bg)] text-on-surface-strong opacity-0 backdrop-blur-md transition-opacity duration-150 group-hover/thumb:opacity-100"
+        >
+          <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} />
+        </span>
+      )}
+    </button>
   );
 }

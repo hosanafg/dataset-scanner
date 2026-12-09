@@ -159,22 +159,59 @@ function getExtension(filename: string): string {
   return dot > 0 ? filename.slice(dot) : '';
 }
 
+function getEntryDirSegments(entry: DatasetEntry): string[] {
+  if (!entry.id.includes('/')) return [];
+  return entry.id
+    .slice(0, entry.id.lastIndexOf('/'))
+    .split('/')
+    .filter(Boolean);
+}
+
 function resolveUniqueStem(
-  entry: DatasetEntry,
-  usedStems: Set<string>
+  stem: string,
+  dirKey: string,
+  usedStemsByDir: Map<string, Set<string>>
 ): string {
-  const baseStem = entry.classFolder ? `${entry.classFolder}_${entry.stem}` : entry.stem;
-  if (!usedStems.has(baseStem)) {
-    usedStems.add(baseStem);
-    return baseStem;
+  let usedStems = usedStemsByDir.get(dirKey);
+  if (!usedStems) {
+    usedStems = new Set<string>();
+    usedStemsByDir.set(dirKey, usedStems);
+  }
+  if (!usedStems.has(stem)) {
+    usedStems.add(stem);
+    return stem;
   }
   let counter = 1;
-  while (usedStems.has(`${baseStem}_${counter}`)) {
+  while (usedStems.has(`${stem}_${counter}`)) {
     counter++;
   }
-  const unique = `${baseStem}_${counter}`;
+  const unique = `${stem}_${counter}`;
   usedStems.add(unique);
   return unique;
+}
+
+async function getOrCreateSubdir(
+  root: FileSystemDirectoryHandle,
+  segments: string[],
+  cache: Map<string, FileSystemDirectoryHandle>
+): Promise<FileSystemDirectoryHandle> {
+  if (segments.length === 0) return root;
+  const fullKey = segments.join('/');
+  const cached = cache.get(fullKey);
+  if (cached) return cached;
+
+  let curr = root;
+  let prefix = '';
+  for (const seg of segments) {
+    prefix = prefix ? `${prefix}/${seg}` : seg;
+    let next = cache.get(prefix);
+    if (!next) {
+      next = await curr.getDirectoryHandle(seg, { create: true });
+      cache.set(prefix, next);
+    }
+    curr = next;
+  }
+  return curr;
 }
 
 async function writeUint8ArrayToDir(
@@ -310,7 +347,9 @@ export async function executeHoldoutExport(params: {
   });
 
   for (const part of partitions) {
-    const usedStems = new Set<string>();
+    const usedStemsByDir = new Map<string, Set<string>>();
+    const imgSubdirCache = new Map<string, FileSystemDirectoryHandle>();
+    const lblSubdirCache = new Map<string, FileSystemDirectoryHandle>();
 
     for (const id of part.ids) {
       checkAborted();
@@ -318,10 +357,14 @@ export async function executeHoldoutExport(params: {
       const entry = entryById.get(id);
       if (!entry || !entry.imageRef || !entry.labelRef) continue;
 
-      const uniqueStem = resolveUniqueStem(entry, usedStems);
+      const dirSegments = getEntryDirSegments(entry);
+      const dirKey = dirSegments.join('/');
+      const uniqueStem = resolveUniqueStem(entry.stem, dirKey, usedStemsByDir);
       const imgExt = getExtension(entry.imageRef.name) || '.jpg';
       const imgFilename = `${uniqueStem}${imgExt}`;
       const lblFilename = `${uniqueStem}.txt`;
+      const relImgPath = dirKey ? `${dirKey}/${imgFilename}` : imgFilename;
+      const relLblPath = dirKey ? `${dirKey}/${lblFilename}` : lblFilename;
 
       // Lê uma vez e grava em ambos os destinos (local e/ou zip) sem reter em memória
       const [imgBytes, lblBytes] = await Promise.all([
@@ -332,15 +375,19 @@ export async function executeHoldoutExport(params: {
       checkAborted();
 
       if (localImageDirs && localLabelDirs) {
+        const [targetImgDir, targetLblDir] = await Promise.all([
+          getOrCreateSubdir(localImageDirs[part.name], dirSegments, imgSubdirCache),
+          getOrCreateSubdir(localLabelDirs[part.name], dirSegments, lblSubdirCache),
+        ]);
         await Promise.all([
-          writeUint8ArrayToDir(localImageDirs[part.name], imgFilename, imgBytes),
-          writeUint8ArrayToDir(localLabelDirs[part.name], lblFilename, lblBytes),
+          writeUint8ArrayToDir(targetImgDir, imgFilename, imgBytes),
+          writeUint8ArrayToDir(targetLblDir, lblFilename, lblBytes),
         ]);
       }
 
       if (zipInstance) {
-        pushZipPassThrough(zipInstance, `holdout/images/${part.name}/${imgFilename}`, imgBytes);
-        pushZipPassThrough(zipInstance, `holdout/labels/${part.name}/${lblFilename}`, lblBytes);
+        pushZipPassThrough(zipInstance, `holdout/images/${part.name}/${relImgPath}`, imgBytes);
+        pushZipPassThrough(zipInstance, `holdout/labels/${part.name}/${relLblPath}`, lblBytes);
       }
 
       writtenPairs++;
@@ -349,7 +396,7 @@ export async function executeHoldoutExport(params: {
           writtenPairs,
           totalPairs,
           percent: totalPairs > 0 ? Math.round((writtenPairs / totalPairs) * 100) : 100,
-          currentFile: `holdout/images/${part.name}/${imgFilename}`,
+          currentFile: `holdout/images/${part.name}/${relImgPath}`,
         });
         // Cede um tick para manter o botão de cancelar instantaneamente responsivo
         await new Promise((r) => setTimeout(r, 0));

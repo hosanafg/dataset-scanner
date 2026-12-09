@@ -114,9 +114,12 @@ pub fn compute_holdout_split_impl(
     }
 
     let mut rng = SplitMix64::new(seed);
-    let mut train = Vec::new();
-    let mut val = Vec::new();
-    let mut test = Vec::new();
+    let est_train = ((items.len() as f64) * (train_pct / 100.0)).ceil() as usize;
+    let est_val = ((items.len() as f64) * (val_pct / 100.0)).ceil() as usize;
+    let est_test = ((items.len() as f64) * (test_pct / 100.0)).ceil() as usize;
+    let mut train = Vec::with_capacity(est_train);
+    let mut val = Vec::with_capacity(est_val);
+    let mut test = Vec::with_capacity(est_test);
 
     if !stratified {
         let mut ids: Vec<String> = items.iter().map(|it| it.id.clone()).collect();

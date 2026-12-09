@@ -53,6 +53,8 @@ export interface ScannedDataset {
   metadataFile: ClassMetadataFile | null;
   /** Mapeamento inicial de ID -> nome de classe. */
   classNames: Record<number, string>;
+  /** Tempo de processamento (indexação) da pasta em milissegundos. */
+  scanElapsedMs: number;
 }
 
 export interface EntryAuditRecord {

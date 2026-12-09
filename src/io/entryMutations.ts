@@ -216,6 +216,39 @@ export async function deleteEntryAndLabel(
   };
 }
 
+export interface BulkDeleteEntriesResult {
+  deletedIds: string[];
+  failedCount: number;
+  persistedToDisk: boolean;
+}
+
+/**
+ * Exclui múltiplas entradas (imagem + label `.txt`) em lote de forma sincronizada.
+ */
+export async function deleteEntriesAndLabels(
+  dataset: ScannedDataset,
+  entries: DatasetEntry[]
+): Promise<BulkDeleteEntriesResult> {
+  const deletedIds: string[] = [];
+  let failedCount = 0;
+  const persistedToDisk = dataset.ioMode === 'fs-access' && Boolean(dataset.rootHandle);
+
+  for (const entry of entries) {
+    try {
+      await deleteEntryAndLabel(dataset, entry);
+      deletedIds.push(entry.id);
+    } catch {
+      failedCount++;
+    }
+  }
+
+  return {
+    deletedIds,
+    failedCount,
+    persistedToDisk,
+  };
+}
+
 /**
  * Atualiza o `AuditReport` incrementalmente após editar classe ou excluir imagem+label,
  * sem precisar reprocessar todas as 35k imagens do zero.
@@ -225,6 +258,7 @@ export function recomputeAuditReport(
   prevReport: AuditReport,
   mutation:
     | { type: 'delete'; id: string }
+    | { type: 'delete_many'; ids: string[] }
     | {
         type: 'update';
         oldId: string;
@@ -244,6 +278,21 @@ export function recomputeAuditReport(
     nextDuplicateGroups = nextDuplicateGroups
       .map((g) => {
         const filtered = g.member_ids.filter((mid) => mid !== mutation.id);
+        return {
+          ...g,
+          representative_id: filtered[0] ?? g.representative_id,
+          member_ids: filtered,
+        };
+      })
+      .filter((g) => g.member_ids.length >= 2);
+  } else if (mutation.type === 'delete_many') {
+    const deleteSet = new Set(mutation.ids);
+    for (const id of deleteSet) {
+      delete nextRecordsById[id];
+    }
+    nextDuplicateGroups = nextDuplicateGroups
+      .map((g) => {
+        const filtered = g.member_ids.filter((mid) => !deleteSet.has(mid));
         return {
           ...g,
           representative_id: filtered[0] ?? g.representative_id,
