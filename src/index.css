@@ -428,8 +428,33 @@
   animation-fill-mode: both;
 }
 
+@keyframes ellipsis-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
+.bouncing-dots > span {
+  display: inline-block;
+  animation: ellipsis-bounce 1.1s ease-in-out infinite;
+}
+
+.bouncing-dots > span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.bouncing-dots > span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-grid-stack {
+  .animate-grid-stack,
+  .bouncing-dots > span {
     animation: none;
   }
   .card-brutal,

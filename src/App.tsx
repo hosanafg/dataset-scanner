@@ -44,7 +44,9 @@ import {
   deleteEntriesAndLabels,
   deleteEntryAndLabel,
   editEntryClass,
+  moveEntryToExternalDirectory,
   recomputeAuditReport,
+  updateClassesTxtFile,
 } from './io/entryMutations';
 import {
   buildHoldoutPlan,
@@ -153,6 +155,7 @@ export default function App() {
     record: EntryAuditRecord;
   } | null>(null);
   const [isDeletingEntry, setIsDeletingEntry] = useState(false);
+  const [isMovingExternal, setIsMovingExternal] = useState(false);
   const [isDeletingAllDuplicates, setIsDeletingAllDuplicates] = useState(false);
 
   const [holdoutPlan, setHoldoutPlan] = useState<HoldoutPlan | null>(null);
@@ -536,26 +539,54 @@ export default function App() {
     if (!dataset || !auditReport || !editTarget) return;
     setIsSavingEdit(true);
     try {
+      const targetEntry = payload.targetEntry;
+      let workingDataset = dataset;
+      let updatedClassesTxt = false;
+
+      if (payload.newClassName !== null) {
+        const classesRes = await updateClassesTxtFile(
+          workingDataset,
+          payload.newClassId,
+          payload.newClassName
+        );
+        workingDataset = {
+          ...workingDataset,
+          classNames: classesRes.classNames,
+          metadataFile: classesRes.metadataFile,
+        };
+        updatedClassesTxt = true;
+      }
+
       const res = await editEntryClass({
-        dataset,
-        entry: editTarget.entry,
+        dataset: workingDataset,
+        entry: targetEntry,
         newClassId: payload.newClassId,
         targetClassFolder: payload.targetClassFolder,
+        targetSubfolder: payload.targetSubfolder,
         rewriteLabelId: payload.rewriteLabelId,
         createEmptyLabelIfOrphan: payload.createEmptyLabelIfOrphan,
       });
 
-      const nextEntries = dataset.entries.map((item) =>
-        item.id === editTarget.entry.id ? res.updatedEntry : item
+      const nextEntries = workingDataset.entries.map((item) =>
+        item.id === targetEntry.id ? res.updatedEntry : item
       );
+      const nextClassFolders =
+        res.updatedEntry.classFolder &&
+        !workingDataset.classFolders.includes(res.updatedEntry.classFolder)
+          ? [...workingDataset.classFolders, res.updatedEntry.classFolder].sort((a, b) =>
+              a.localeCompare(b)
+            )
+          : workingDataset.classFolders;
+
       const nextDataset: ScannedDataset = {
-        ...dataset,
+        ...workingDataset,
+        classFolders: nextClassFolders,
         entries: nextEntries,
         totalLabels: nextEntries.filter((e) => e.labelRef !== null).length,
       };
       const nextReport = recomputeAuditReport(nextDataset, auditReport, {
         type: 'update',
-        oldId: editTarget.entry.id,
+        oldId: targetEntry.id,
         updatedEntry: res.updatedEntry,
         updatedLabelSummary: res.updatedLabelSummary,
       });
@@ -565,18 +596,38 @@ export default function App() {
       setEditTarget(null);
 
       const newClassName = resolveClassName(payload.newClassId, nextDataset.classNames);
-      showToast(
-        'success',
-        'Classe atualizada com sucesso',
-        `"${editTarget.entry.imageRef?.name ?? editTarget.entry.stem}" agora está em "${newClassName}" (#${payload.newClassId}) e a label .txt foi atualizada${
-          res.persistedToDisk ? ' no disco.' : ' em memória.'
-        }`
-      );
+      const displayName = targetEntry.imageRef?.name ?? targetEntry.stem;
+      const diskSuffix = res.persistedToDisk ? ' no disco.' : ' em memória.';
+      const classesNote = updatedClassesTxt ? ' classes.txt atualizado.' : '';
+      const targetPathLabel =
+        res.updatedEntry.imageRef?.relativePath ??
+        res.updatedEntry.labelRef?.relativePath ??
+        res.updatedEntry.id;
+
+      if (payload.folderMoved && !payload.rewriteLabelId) {
+        showToast(
+          'success',
+          'Imagem movida com sucesso',
+          `"${displayName}" movida para "${targetPathLabel}"${diskSuffix}${classesNote}`
+        );
+      } else if (payload.folderMoved) {
+        showToast(
+          'success',
+          'Imagem movida e classe atualizada',
+          `"${displayName}" movida para "${targetPathLabel}" com classe "${newClassName}" (#${payload.newClassId})${diskSuffix}${classesNote}`
+        );
+      } else {
+        showToast(
+          'success',
+          'Classe atualizada com sucesso',
+          `"${displayName}" agora está em "${newClassName}" (#${payload.newClassId}) e a label .txt foi atualizada${diskSuffix}${classesNote}`
+        );
+      }
     } catch (err) {
       showToast(
         'error',
-        'Falha ao alterar classe',
-        err instanceof Error ? err.message : 'Não foi possível atualizar a label correspondente.'
+        'Falha ao salvar alterações',
+        err instanceof Error ? err.message : 'Não foi possível atualizar a imagem/label correspondente.'
       );
       throw err;
     } finally {
@@ -625,13 +676,21 @@ export default function App() {
     }
   };
 
-  const handleDeleteDuplicateFromModal = async (duplicateEntry: DatasetEntry) => {
+  const handleDeleteEntryFromModal = async (
+    targetEntry: DatasetEntry,
+    role: 'original' | 'duplicate'
+  ) => {
     if (!dataset || !auditReport) return;
     setIsDeletingEntry(true);
     try {
-      const res = await deleteEntryAndLabel(dataset, duplicateEntry);
+      const prevGroup = auditReport.duplicateGroups.find((g) =>
+        g.member_ids.includes(targetEntry.id)
+      );
+      const promotedId = prevGroup?.member_ids.find((id) => id !== targetEntry.id) ?? null;
 
-      const nextEntries = dataset.entries.filter((item) => item.id !== duplicateEntry.id);
+      const res = await deleteEntryAndLabel(dataset, targetEntry);
+
+      const nextEntries = dataset.entries.filter((item) => item.id !== targetEntry.id);
       const nextDataset: ScannedDataset = {
         ...dataset,
         entries: nextEntries,
@@ -640,14 +699,24 @@ export default function App() {
       };
       const nextReport = recomputeAuditReport(nextDataset, auditReport, {
         type: 'delete',
-        id: duplicateEntry.id,
+        id: targetEntry.id,
       });
 
       setDataset(nextDataset);
       setAuditReport(nextReport);
 
-      if (editTarget?.entry.id === duplicateEntry.id) {
-        setEditTarget(null);
+      if (editTarget?.entry.id === targetEntry.id) {
+        if (promotedId) {
+          const promotedEntry = nextDataset.entries.find((item) => item.id === promotedId);
+          const promotedRecord = nextReport.recordsById[promotedId];
+          if (promotedEntry && promotedRecord) {
+            setEditTarget({ entry: promotedEntry, record: promotedRecord });
+          } else {
+            setEditTarget(null);
+          }
+        } else {
+          setEditTarget(null);
+        }
       } else if (editTarget) {
         const refreshedRecord = nextReport.recordsById[editTarget.entry.id];
         if (refreshedRecord) {
@@ -662,17 +731,62 @@ export default function App() {
         .join(' e ');
       showToast(
         'success',
-        'Duplicada excluída',
-        `Removido(s) ${deletedItems}${res.persistedToDisk ? ' do disco.' : ' da sessão.'}`
+        role === 'original'
+          ? 'Original excluída — duplicada promovida a original'
+          : 'Duplicada excluída',
+        role === 'original'
+          ? `Removido(s) ${deletedItems}${res.persistedToDisk ? ' do disco.' : ' da sessão.'} A duplicada e sua label foram mantidas como nova original.`
+          : `Removido(s) ${deletedItems}${res.persistedToDisk ? ' do disco.' : ' da sessão.'}`
       );
     } catch (err) {
       showToast(
         'error',
-        'Falha ao excluir duplicada',
+        role === 'original' ? 'Falha ao excluir original' : 'Falha ao excluir duplicada',
         err instanceof Error ? err.message : 'Erro inesperado ao tentar remover os arquivos.'
       );
     } finally {
       setIsDeletingEntry(false);
+    }
+  };
+
+  const handleMoveEntryToExternalFolder = async (targetEntry: DatasetEntry) => {
+    if (!dataset || !auditReport || !fsAccessSupported || !window.showDirectoryPicker) return;
+    setIsMovingExternal(true);
+    try {
+      const targetDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      const res = await moveEntryToExternalDirectory(dataset, targetEntry, targetDirHandle);
+
+      const nextEntries = dataset.entries.filter((item) => item.id !== targetEntry.id);
+      const nextDataset: ScannedDataset = {
+        ...dataset,
+        entries: nextEntries,
+        totalImages: nextEntries.filter((e) => e.imageRef !== null).length,
+        totalLabels: nextEntries.filter((e) => e.labelRef !== null).length,
+      };
+      const nextReport = recomputeAuditReport(nextDataset, auditReport, {
+        type: 'delete',
+        id: targetEntry.id,
+      });
+
+      setDataset(nextDataset);
+      setAuditReport(nextReport);
+      setEditTarget(null);
+
+      const movedItems = [res.movedImageName, res.movedLabelName].filter(Boolean).join(' e ');
+      showToast(
+        'success',
+        'Imagem movida para pasta externa',
+        `${movedItems} movido(s) para "${res.targetDirName}" e removido(s) da pasta do dataset.`
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      showToast(
+        'error',
+        'Falha ao mover para pasta externa',
+        err instanceof Error ? err.message : 'Não foi possível mover os arquivos para a pasta selecionada.'
+      );
+    } finally {
+      setIsMovingExternal(false);
     }
   };
 
@@ -873,6 +987,7 @@ export default function App() {
                   onClick={handlePickInputDirectory}
                   disabled={isScanningDir || isRunningAudit || isExporting}
                   variant="cta"
+                  alwaysExpanded
                 >
                   <FolderOpen className="h-5 w-5" strokeWidth={1.5} />
                 </IconTooltipButton>
@@ -886,6 +1001,7 @@ export default function App() {
                     }
                     onClick={() => classesFileInputRef.current?.click()}
                     disabled={isRunningAudit || isExporting}
+                    alwaysExpanded
                   >
                     <FileText className="h-5 w-5" strokeWidth={1.5} />
                   </IconTooltipButton>
@@ -1063,7 +1179,6 @@ export default function App() {
                 <p className="mt-1.5 font-display text-headline-md font-bold tabular-nums text-on-surface-strong">
                   {dataset.totalImages.toLocaleString('pt-BR')}
                 </p>
-                <p className="mt-1 text-xs text-on-surface-muted">Ponteiros em disco (zero RAM)</p>
               </div>
 
               <div>
@@ -1130,10 +1245,13 @@ export default function App() {
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-display font-bold text-on-surface-strong">
-                  {progress.phase === 'auditing'
-                    ? 'Auditando imagens e labels em paralelo (Rust/Wasm)...'
-                    : 'Agrupando duplicadas perceptuais (BK-Tree)...'}
+                <span className="inline-flex items-baseline font-display font-bold text-on-surface-strong">
+                  <span>Importando dataset</span>
+                  <span className="bouncing-dots ml-0.5 inline-flex" aria-hidden="true">
+                    <span>.</span>
+                    <span>.</span>
+                    <span>.</span>
+                  </span>
                 </span>
                 <span className="font-mono font-semibold tabular-nums text-on-surface-strong">
                   {progress.processed.toLocaleString('pt-BR')} /{' '}
@@ -1168,11 +1286,8 @@ export default function App() {
               <div>
                 <DiagnosticsDashboard
                   report={auditReport}
-                  ioMode={dataset.ioMode}
                   activeFilter={activeConflictFilter}
                   onSelectFilter={setActiveConflictFilter}
-                  isDeletingAllDuplicates={isDeletingAllDuplicates}
-                  onDeleteAllDuplicates={handleDeleteAllDuplicates}
                 />
               </div>
             </div>
@@ -1196,6 +1311,8 @@ export default function App() {
                   onToggleIncludeUnlabeled={setIncludeUnlabeledInSplit}
                   onRequestEditClass={(entry, record) => setEditTarget({ entry, record })}
                   onRequestDeleteEntry={(entry, record) => setDeleteTarget({ entry, record })}
+                  isDeletingAllDuplicates={isDeletingAllDuplicates}
+                  onDeleteAllDuplicates={handleDeleteAllDuplicates}
                 />
               </div>
             </div>
@@ -1244,7 +1361,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modal 1: Overlay de Visualização + Editar Classe */}
+      {/* Modal 1: Overlay de Visualização + Editar Classe / Mover de Pasta */}
       {dataset && auditReport && editTarget && (
         <EditClassModal
           key={editTarget.entry.id}
@@ -1253,10 +1370,14 @@ export default function App() {
           entry={editTarget.entry}
           record={editTarget.record}
           isSaving={isSavingEdit}
-          isDeletingDuplicate={isDeletingEntry}
-          onClose={() => !isSavingEdit && !isDeletingEntry && setEditTarget(null)}
+          isDeletingEntry={isDeletingEntry}
+          isMovingExternal={isMovingExternal}
+          onClose={() =>
+            !isSavingEdit && !isDeletingEntry && !isMovingExternal && setEditTarget(null)
+          }
           onConfirm={handleConfirmEditClass}
-          onDeleteDuplicate={handleDeleteDuplicateFromModal}
+          onDeleteEntry={handleDeleteEntryFromModal}
+          onMoveToExternalFolder={handleMoveEntryToExternalFolder}
         />
       )}
 

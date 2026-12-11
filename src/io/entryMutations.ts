@@ -3,6 +3,7 @@ import { moveDatasetEntryBetweenClasses } from './classMover';
 import type {
   AuditReport,
   ClassBalanceStat,
+  ClassMetadataFile,
   ConflictKind,
   DatasetEntry,
   EntryAuditRecord,
@@ -46,6 +47,31 @@ async function ensureSubdir(
   return curr;
 }
 
+async function writeBytesToDir(
+  dir: FileSystemDirectoryHandle,
+  filename: string,
+  data: ArrayBuffer | string
+): Promise<FileSystemFileHandle> {
+  const fileHandle = await dir.getFileHandle(filename, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(data);
+  await writable.close();
+  return fileHandle;
+}
+
+export function normalizeRelativeFolder(input: string): string {
+  const cleaned = input.trim().replace(/\\/g, '/');
+  if (!cleaned) return '';
+  const parts = cleaned
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && p !== '.');
+  if (parts.some((p) => p === '..')) {
+    throw new Error('O nome da pasta de destino não pode conter "..".');
+  }
+  return parts.join('/');
+}
+
 function resolvePrimaryClassId(summary: YoloLabelSummary | null): number {
   if (!summary || summary.class_counts.length === 0) return -1;
   let bestId = summary.class_counts[0][0];
@@ -66,6 +92,8 @@ export interface EditEntryClassOptions {
   newClassId: number;
   /** Usado apenas quando `dataset.layout === 'class-folders'`. */
   targetClassFolder: string | null;
+  /** Usado quando `dataset.layout === 'flat'` (string vazia = raiz `images/`). */
+  targetSubfolder?: string | null;
   rewriteLabelId: boolean;
   createEmptyLabelIfOrphan: boolean;
 }
@@ -89,30 +117,151 @@ export async function editEntryClass(
     entry,
     newClassId,
     targetClassFolder,
+    targetSubfolder,
     rewriteLabelId,
     createEmptyLabelIfOrphan,
   } = options;
 
   await ensureWasmReady();
 
-  if (
-    dataset.layout === 'class-folders' &&
-    targetClassFolder &&
-    targetClassFolder !== entry.classFolder
-  ) {
-    const moved = await moveDatasetEntryBetweenClasses({
-      dataset,
-      entry,
-      targetClassFolder,
-      rewriteClassId: rewriteLabelId ? newClassId : null,
-      createEmptyLabelIfOrphan,
-    });
-    const summary =
-      moved.updatedLabelText !== null ? parseYoloLabel(moved.updatedLabelText) : null;
+  if (dataset.layout === 'class-folders' && targetClassFolder) {
+    const normalizedClassFolder = normalizeRelativeFolder(targetClassFolder);
+    if (!normalizedClassFolder || normalizedClassFolder.includes('/')) {
+      throw new Error('Informe um nome válido para a pasta de classe (sem subpastas).');
+    }
+
+    if (normalizedClassFolder !== entry.classFolder) {
+      const keyWithoutClass = entry.classFolder
+        ? entry.id.slice(entry.classFolder.length + 1)
+        : entry.id;
+      const candidateId = `${normalizedClassFolder}/${keyWithoutClass}`;
+      if (dataset.entries.some((e) => e.id === candidateId && e.id !== entry.id)) {
+        throw new Error(
+          `Já existe uma imagem "${entry.stem}" na pasta "${normalizedClassFolder}".`
+        );
+      }
+
+      const moved = await moveDatasetEntryBetweenClasses({
+        dataset,
+        entry,
+        targetClassFolder: normalizedClassFolder,
+        rewriteClassId: rewriteLabelId ? newClassId : null,
+        createEmptyLabelIfOrphan,
+      });
+      const summary =
+        moved.updatedLabelText !== null ? parseYoloLabel(moved.updatedLabelText) : null;
+      return {
+        updatedEntry: moved.updatedEntry,
+        updatedLabelSummary: summary,
+        persistedToDisk: moved.persistedToDisk,
+      };
+    }
+  }
+
+  // Layout plano (`images/` + `labels/`): movimentação entre subpastas dentro do dataset
+  const currentSubfolder = entry.id.includes('/')
+    ? entry.id.slice(0, entry.id.lastIndexOf('/'))
+    : '';
+  const normalizedTargetSubfolder =
+    dataset.layout === 'flat' && targetSubfolder !== undefined && targetSubfolder !== null
+      ? normalizeRelativeFolder(targetSubfolder)
+      : currentSubfolder;
+  const isMovingFlatSubfolder =
+    dataset.layout === 'flat' && normalizedTargetSubfolder !== currentSubfolder;
+
+  if (isMovingFlatSubfolder) {
+    const newId = normalizedTargetSubfolder
+      ? `${normalizedTargetSubfolder}/${entry.stem}`
+      : entry.stem;
+    if (dataset.entries.some((e) => e.id === newId && e.id !== entry.id)) {
+      throw new Error(
+        `Já existe uma imagem "${entry.stem}" na pasta "${
+          normalizedTargetSubfolder ? `images/${normalizedTargetSubfolder}` : 'images/'
+        }".`
+      );
+    }
+
+    let updatedText: string | null = null;
+    if (entry.labelRef) {
+      const labelFile = await readFileFromRef(entry.labelRef);
+      const originalText = await labelFile.text();
+      updatedText = rewriteLabelId
+        ? rewriteYoloClassId(originalText, newClassId)
+        : originalText;
+    } else if (createEmptyLabelIfOrphan) {
+      updatedText = '';
+    }
+
+    const targetSegments = normalizedTargetSubfolder
+      ? normalizedTargetSubfolder.split('/').filter(Boolean)
+      : [];
+    const labelFilename = entry.labelRef?.name ?? `${entry.stem}.txt`;
+
+    let newImageRef: FileRef | null = null;
+    let newLabelRef: FileRef | null = null;
+    let persistedToDisk = false;
+
+    if (dataset.ioMode === 'fs-access' && dataset.rootHandle) {
+      if (entry.imageRef) {
+        const imagesRoot = await dataset.rootHandle.getDirectoryHandle('images', { create: true });
+        const targetImagesDir = await ensureSubdir(imagesRoot, targetSegments);
+        const imgFile = await readFileFromRef(entry.imageRef);
+        const imgBuffer = await imgFile.arrayBuffer();
+        const newImgHandle = await writeBytesToDir(targetImagesDir, entry.imageRef.name, imgBuffer);
+        newImageRef = {
+          kind: 'handle',
+          handle: newImgHandle,
+          name: entry.imageRef.name,
+          relativePath: ['images', ...targetSegments, entry.imageRef.name].join('/'),
+        };
+        await removeFileAtRelativePath(dataset.rootHandle, entry.imageRef.relativePath);
+      }
+
+      if (updatedText !== null) {
+        const labelsRoot = await dataset.rootHandle.getDirectoryHandle('labels', { create: true });
+        const targetLabelsDir = await ensureSubdir(labelsRoot, targetSegments);
+        const newLblHandle = await writeBytesToDir(targetLabelsDir, labelFilename, updatedText);
+        newLabelRef = {
+          kind: 'handle',
+          handle: newLblHandle,
+          name: labelFilename,
+          relativePath: ['labels', ...targetSegments, labelFilename].join('/'),
+        };
+        if (entry.labelRef) {
+          await removeFileAtRelativePath(dataset.rootHandle, entry.labelRef.relativePath);
+        }
+      }
+      persistedToDisk = true;
+    } else {
+      if (entry.imageRef) {
+        newImageRef = {
+          ...entry.imageRef,
+          relativePath: ['images', ...targetSegments, entry.imageRef.name].join('/'),
+        };
+      }
+      if (updatedText !== null) {
+        const virtualFile = new File([updatedText], labelFilename, { type: 'text/plain' });
+        newLabelRef = {
+          kind: 'file',
+          file: virtualFile,
+          name: labelFilename,
+          relativePath: ['labels', ...targetSegments, labelFilename].join('/'),
+          size: virtualFile.size,
+        };
+      }
+      persistedToDisk = false;
+    }
+
     return {
-      updatedEntry: moved.updatedEntry,
-      updatedLabelSummary: summary,
-      persistedToDisk: moved.persistedToDisk,
+      updatedEntry: {
+        id: newId,
+        stem: entry.stem,
+        classFolder: null,
+        imageRef: newImageRef,
+        labelRef: newLabelRef,
+      },
+      updatedLabelSummary: updatedText !== null ? parseYoloLabel(updatedText) : null,
+      persistedToDisk,
     };
   }
 
@@ -181,6 +330,128 @@ export async function editEntryClass(
     },
     updatedLabelSummary: parseYoloLabel(updatedText),
     persistedToDisk,
+  };
+}
+
+export interface UpdateClassesTxtResult {
+  metadataFile: ClassMetadataFile;
+  classNames: Record<number, string>;
+  persistedToDisk: boolean;
+}
+
+/**
+ * Serializa o mapa de classes para o formato YOLO `classes.txt` (1 nome por linha, indexado por ID).
+ */
+export function serializeClassesTxt(classNames: Record<number, string>): string {
+  const numericIds = Object.keys(classNames)
+    .map((k) => Number(k))
+    .filter((n) => Number.isInteger(n) && n >= 0);
+  if (numericIds.length === 0) return '';
+  const maxId = Math.max(...numericIds);
+  const lines: string[] = [];
+  for (let i = 0; i <= maxId; i++) {
+    lines.push(classNames[i]?.trim() || `Class ${i}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Atualiza o mapa de classes e persiste o arquivo `classes.txt` no disco (quando em modo fs-access).
+ */
+export async function updateClassesTxtFile(
+  dataset: ScannedDataset,
+  classId: number,
+  className: string
+): Promise<UpdateClassesTxtResult> {
+  const trimmedName = className.trim() || dataset.classNames[classId] || `Class ${classId}`;
+  const nextClassNames: Record<number, string> = {
+    ...dataset.classNames,
+    [classId]: trimmedName,
+  };
+  const rawContent = serializeClassesTxt(nextClassNames);
+
+  let persistedToDisk = false;
+  if (dataset.ioMode === 'fs-access' && dataset.rootHandle) {
+    let targetDir: FileSystemDirectoryHandle = dataset.rootHandle;
+
+    // Se já existir `classes.txt` apenas em `labels/classes.txt` (e não na raiz), atualiza lá
+    let existsInRoot = false;
+    try {
+      await dataset.rootHandle.getFileHandle('classes.txt', { create: false });
+      existsInRoot = true;
+    } catch {
+      existsInRoot = false;
+    }
+
+    if (!existsInRoot && dataset.layout === 'flat') {
+      try {
+        const labelsDir = await dataset.rootHandle.getDirectoryHandle('labels', { create: false });
+        await labelsDir.getFileHandle('classes.txt', { create: false });
+        targetDir = labelsDir;
+      } catch {
+        targetDir = dataset.rootHandle;
+      }
+    }
+
+    await writeBytesToDir(targetDir, 'classes.txt', rawContent);
+    persistedToDisk = true;
+  }
+
+  return {
+    metadataFile: {
+      filename: 'classes.txt',
+      rawContent,
+      classNames: nextClassNames,
+    },
+    classNames: nextClassNames,
+    persistedToDisk,
+  };
+}
+
+export interface MoveExternalEntryResult {
+  movedImageName: string | null;
+  movedLabelName: string | null;
+  targetDirName: string;
+  removedFromDisk: boolean;
+}
+
+/**
+ * Move uma imagem (e sua label `.txt` se existir) para qualquer pasta externa escolhida pelo usuário
+ * via File System Access API, removendo os arquivos originais da pasta do dataset.
+ */
+export async function moveEntryToExternalDirectory(
+  dataset: ScannedDataset,
+  entry: DatasetEntry,
+  targetDirHandle: FileSystemDirectoryHandle
+): Promise<MoveExternalEntryResult> {
+  if (entry.imageRef) {
+    const imgFile = await readFileFromRef(entry.imageRef);
+    const imgBuffer = await imgFile.arrayBuffer();
+    await writeBytesToDir(targetDirHandle, entry.imageRef.name, imgBuffer);
+  }
+
+  if (entry.labelRef) {
+    const lblFile = await readFileFromRef(entry.labelRef);
+    const lblText = await lblFile.text();
+    await writeBytesToDir(targetDirHandle, entry.labelRef.name, lblText);
+  }
+
+  let removedFromDisk = false;
+  if (dataset.ioMode === 'fs-access' && dataset.rootHandle) {
+    if (entry.imageRef) {
+      await removeFileAtRelativePath(dataset.rootHandle, entry.imageRef.relativePath);
+    }
+    if (entry.labelRef) {
+      await removeFileAtRelativePath(dataset.rootHandle, entry.labelRef.relativePath);
+    }
+    removedFromDisk = true;
+  }
+
+  return {
+    movedImageName: entry.imageRef?.name ?? null,
+    movedLabelName: entry.labelRef?.name ?? null,
+    targetDirName: targetDirHandle.name,
+    removedFromDisk,
   };
 }
 

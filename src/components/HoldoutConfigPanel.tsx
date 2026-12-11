@@ -139,7 +139,7 @@ export function HoldoutConfigPanel({
             htmlFor="split-preset"
             className="block font-display text-label-sm uppercase text-on-surface-muted"
           >
-            Proporção do Split — Treino / Val / Teste (RF05)
+            Proporção do Split — Treino / Val / Teste
           </label>
           <select
             id="split-preset"

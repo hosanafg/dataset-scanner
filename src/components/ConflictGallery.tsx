@@ -1,6 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { CheckCircle2, Filter, Images, Pencil, Search, Tag, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Filter,
+  Images,
+  Pencil,
+  Search,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { resolveClassName } from '../io/classMetadata';
 import type {
   AuditReport,
@@ -22,6 +32,8 @@ interface ConflictGalleryProps {
   onToggleIncludeUnlabeled: (include: boolean) => void;
   onRequestEditClass: (entry: DatasetEntry, record: EntryAuditRecord) => void;
   onRequestDeleteEntry: (entry: DatasetEntry, record: EntryAuditRecord) => void;
+  isDeletingAllDuplicates: boolean;
+  onDeleteAllDuplicates: (duplicateIds: string[]) => Promise<void>;
 }
 
 const COLUMNS = 3;
@@ -46,9 +58,29 @@ export function ConflictGallery({
   onToggleIncludeUnlabeled,
   onRequestEditClass,
   onRequestDeleteEntry,
+  isDeletingAllDuplicates,
+  onDeleteAllDuplicates,
 }: ConflictGalleryProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showDeleteAllDuplicatesModal, setShowDeleteAllDuplicatesModal] = useState(false);
+
+  const removableDuplicateIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const group of report.duplicateGroups) {
+      for (const memberId of group.member_ids) {
+        if (memberId !== group.representative_id) {
+          ids.add(memberId);
+        }
+      }
+    }
+    return Array.from(ids);
+  }, [report.duplicateGroups]);
+
+  const handleConfirmDeleteAllDuplicates = async () => {
+    await onDeleteAllDuplicates(removableDuplicateIds);
+    setShowDeleteAllDuplicatesModal(false);
+  };
 
   const entryById = useMemo(() => {
     const map = new Map<string, DatasetEntry>();
@@ -149,44 +181,60 @@ export function ConflictGallery({
   ];
 
   return (
-    <section className="sol-section space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <Images className="h-5 w-5 shrink-0 text-[#219ebc]" strokeWidth={1.5} />
-          <h3 className="text-headline-md text-on-surface-strong">
-            Inspeção, Edição de Classe & Exclusão ({filteredIds.length.toLocaleString('pt-BR')}{' '}
-            itens)
-          </h3>
-        </div>
+    <>
+      <section className="sol-section space-y-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <Images className="h-5 w-5 shrink-0 text-[#219ebc]" strokeWidth={1.5} />
+            <h3 className="text-headline-md text-on-surface-strong">
+              Manipulação do dataset ({filteredIds.length.toLocaleString('pt-BR')} itens)
+            </h3>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          {report.unlabeledIds.length > 0 && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-on-surface-strong">
-              <input
-                type="checkbox"
-                checked={includeUnlabeledInSplit}
-                onChange={(e) => onToggleIncludeUnlabeled(e.target.checked)}
-                className="h-4 w-4 accent-[#219ebc]"
+          <div className="flex flex-wrap items-center gap-3">
+            {report.unlabeledIds.length > 0 && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-on-surface-strong">
+                <input
+                  type="checkbox"
+                  checked={includeUnlabeledInSplit}
+                  onChange={(e) => onToggleIncludeUnlabeled(e.target.checked)}
+                  className="h-4 w-4 accent-[#219ebc]"
+                />
+                <span>Incluir sem anotação no Holdout</span>
+              </label>
+            )}
+
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-muted"
+                strokeWidth={1.5}
               />
-              <span>Incluir sem anotação no Holdout</span>
-            </label>
-          )}
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtrar nome ou classe..."
+                className="sol-input h-10 w-64 pl-10 pr-4 text-sm"
+              />
+            </div>
 
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-muted"
-              strokeWidth={1.5}
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filtrar nome ou classe..."
-              className="sol-input h-10 w-64 pl-10 pr-4 text-sm"
-            />
+            {removableDuplicateIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(true)}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-danger h-10 shrink-0 gap-2 px-4 text-sm normal-case tracking-normal"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>
+                  {isDeletingAllDuplicates
+                    ? 'Excluindo duplicadas...'
+                    : `Excluir todas as duplicadas (${removableDuplicateIds.length.toLocaleString('pt-BR')})`}
+                </span>
+              </button>
+            )}
           </div>
         </div>
-      </div>
 
       {/* Abas de Filtro — todas em glassmorphism */}
       <div className="flex flex-wrap items-center gap-2">
@@ -330,6 +378,93 @@ export function ConflictGallery({
           </div>
         </div>
       )}
-    </section>
+      </section>
+
+      {/* Modal de Confirmação para Excluir Todas as Duplicadas */}
+      {showDeleteAllDuplicatesModal && (
+        <div
+          className="glass-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !isDeletingAllDuplicates && setShowDeleteAllDuplicatesModal(false)}
+        >
+          <div
+            className="sol-modal w-full max-w-md space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Trash2 className="h-5 w-5 text-[#fb8500]" strokeWidth={1.5} />
+                <div>
+                  <p className="font-display text-label-sm uppercase text-accent-orange">
+                    Exclusão em Lote
+                  </p>
+                  <h3 className="text-body-lg font-bold text-on-surface-strong">
+                    Excluir todas as duplicadas?
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(false)}
+                disabled={isDeletingAllDuplicates}
+                className="rounded-full p-1.5 text-on-surface-muted transition hover:bg-[var(--glass-hover-bg)] hover:text-on-surface-strong"
+                aria-label="Fechar confirmação"
+              >
+                <X className="h-5 w-5" strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <div className="flex items-start gap-2.5 text-accent-orange">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <p>
+                  <strong>Esta alteração não poderá ser desfeita.</strong>{' '}
+                  {dataset.ioMode === 'fs-access'
+                    ? 'Todas as imagens duplicadas e suas respectivas labels .txt serão excluídas permanentemente do seu disco.'
+                    : 'Todas as imagens duplicadas e suas respectivas labels .txt serão removidas da sessão atual.'}
+                </p>
+              </div>
+
+              <p className="text-on-surface-muted">
+                Serão excluídas{' '}
+                <strong className="text-on-surface-strong">
+                  {removableDuplicateIds.length.toLocaleString('pt-BR')}
+                </strong>{' '}
+                cópia(s) duplicada(s) em{' '}
+                <strong className="text-on-surface-strong">
+                  {report.duplicateGroups.length.toLocaleString('pt-BR')}
+                </strong>{' '}
+                grupo(s), mantendo 1 imagem original por grupo.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllDuplicatesModal(false)}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-ghost"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteAllDuplicates}
+                disabled={isDeletingAllDuplicates}
+                className="sol-btn-danger h-11 px-5"
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                <span>
+                  {isDeletingAllDuplicates
+                    ? 'Excluindo...'
+                    : `Excluir ${removableDuplicateIds.length.toLocaleString('pt-BR')} duplicadas`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
